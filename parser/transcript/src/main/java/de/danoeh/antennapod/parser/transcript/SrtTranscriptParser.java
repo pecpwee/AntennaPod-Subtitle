@@ -1,6 +1,7 @@
 package de.danoeh.antennapod.parser.transcript;
 
 import org.apache.commons.lang3.StringUtils;
+import org.jsoup.Jsoup;
 import org.jsoup.internal.StringUtil;
 
 import java.util.Arrays;
@@ -23,7 +24,8 @@ public class SrtTranscriptParser {
         }
         str = str.replaceAll("\r\n", "\n");
 
-        Transcript transcript = new Transcript();
+        Transcript cues = new Transcript();
+        Transcript transcript = new Transcript(cues);
         List<String> lines = Arrays.asList(str.split("\n"));
         Iterator<String> iter = lines.iterator();
         String speaker = "";
@@ -46,7 +48,6 @@ public class SrtTranscriptParser {
                 continue;
             }
 
-            spanEndTimecode = endTimecode;
             if (line.contains("-->")) {
                 String[] timecodes = line.split("-->");
                 if (timecodes.length < 2) {
@@ -58,45 +59,47 @@ public class SrtTranscriptParser {
                     continue;
                 }
 
-                if (spanStartTimecode == -1) {
-                    spanStartTimecode = startTimecode;
-                }
-                duration += endTimecode - startTimecode;
-                do {
+                while (iter.hasNext()) {
                     line = iter.next();
                     if (StringUtil.isBlank(line)) {
                         break;
                     }
                     body.append(line.strip());
                     body.append(" ");
-                } while (iter.hasNext());
+                }
+            } else {
+                continue;
             }
 
+            prevSpeaker = speaker;
             if (body.indexOf(": ") != -1) {
                 String[] parts = body.toString().trim().split(":", 2);
                 if (parts.length < 2 || parts[1].isEmpty()) {
                     continue;
                 }
-                prevSpeaker = speaker;
                 speaker = parts[0];
                 speakers.add(speaker);
                 body = new StringBuilder(parts[1].strip());
-                if (StringUtils.isNotEmpty(prevSpeaker) && !StringUtils.equals(speaker, prevSpeaker)) {
-                    if (StringUtils.isNotEmpty(segmentBody)) {
-                        transcript.addSegment(new TranscriptSegment(spanStartTimecode,
-                                spanEndTimecode, segmentBody, prevSpeaker));
-                        duration = 0L;
-                        spanStartTimecode = startTimecode;
-                        segmentBody = body.toString();
-                        continue;
-                    }
-                }
-            } else {
-                if (StringUtils.isNotEmpty(prevSpeaker) && StringUtils.isEmpty(speaker)) {
-                    speaker = prevSpeaker;
-                }
             }
 
+            if (!TranscriptParser.addCue(cues, startTimecode, endTimecode, Jsoup.parse(body.toString()).text(),
+                    speaker)) {
+                speaker = prevSpeaker;
+                continue;
+            }
+            if (StringUtils.isNotEmpty(prevSpeaker) && !StringUtils.equals(speaker, prevSpeaker)
+                    && StringUtils.isNotEmpty(segmentBody)) {
+                transcript.addSegment(new TranscriptSegment(spanStartTimecode, spanEndTimecode, segmentBody,
+                        prevSpeaker));
+                duration = 0L;
+                spanStartTimecode = -1L;
+                segmentBody = "";
+            }
+            if (spanStartTimecode == -1) {
+                spanStartTimecode = startTimecode;
+            }
+            spanEndTimecode = endTimecode;
+            duration += endTimecode - startTimecode;
             segmentBody += " " + body;
             segmentBody = StringUtils.trim(segmentBody);
             if (duration >= TranscriptParser.MIN_SPAN && endTimecode > spanStartTimecode) {
@@ -107,9 +110,9 @@ public class SrtTranscriptParser {
             }
         }
 
-        if (!StringUtil.isBlank(segmentBody) && endTimecode > spanStartTimecode) {
+        if (!StringUtil.isBlank(segmentBody) && spanEndTimecode > spanStartTimecode) {
             segmentBody = StringUtils.trim(segmentBody);
-            transcript.addSegment(new TranscriptSegment(spanStartTimecode, endTimecode, segmentBody, speaker));
+            transcript.addSegment(new TranscriptSegment(spanStartTimecode, spanEndTimecode, segmentBody, speaker));
         }
         if (transcript.getSegmentCount() > 0) {
             transcript.setSpeakers(speakers);

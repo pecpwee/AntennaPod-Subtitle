@@ -29,6 +29,7 @@ public class HorizontalItemViewHolder extends RecyclerView.ViewHolder {
     private final SquareImageView cover;
     private final TextView title;
     private final TextView date;
+    private final ImageView transcriptBadge;
     private final ProgressBar progressBar;
     private final CircularProgressBar circularProgressBar;
     private final View progressBarReplacementSpacer;
@@ -44,6 +45,7 @@ public class HorizontalItemViewHolder extends RecyclerView.ViewHolder {
         cover = itemView.findViewById(R.id.cover);
         title = itemView.findViewById(R.id.titleLabel);
         date = itemView.findViewById(R.id.dateLabel);
+        transcriptBadge = itemView.findViewById(R.id.transcriptBadge);
         secondaryActionIcon = itemView.findViewById(R.id.secondaryActionIcon);
         circularProgressBar = itemView.findViewById(R.id.circularProgressBar);
         progressBar = itemView.findViewById(R.id.progressBar);
@@ -64,6 +66,7 @@ public class HorizontalItemViewHolder extends RecyclerView.ViewHolder {
         title.setText(item.getTitle());
         date.setText(DateFormatter.formatAbbrev(activity, item.getPubDate()));
         date.setContentDescription(DateFormatter.formatForAccessibility(item.getPubDate()));
+        EpisodeTranscriptBadge.bind(transcriptBadge, item);
         ItemActionButton actionButton = ItemActionButton.forItem(item);
         actionButton.configure(secondaryActionIcon, secondaryActionIcon, activity);
         secondaryActionIcon.setFocusable(false);
@@ -106,6 +109,7 @@ public class HorizontalItemViewHolder extends RecyclerView.ViewHolder {
                 .load();
         title.setText("████ █████");
         date.setText("███");
+        EpisodeTranscriptBadge.bind(transcriptBadge, null);
         secondaryActionIcon.setImageDrawable(null);
         circularProgressBar.setPercentage(0, null);
         circularProgressBar.setIndeterminate(false);

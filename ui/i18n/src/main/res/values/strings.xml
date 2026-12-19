@@ -460,6 +460,36 @@
     <string name="interruptions">Interruptions</string>
     <string name="playback_control">Playback control</string>
     <string name="reassign_hardware_buttons">Reassign hardware buttons</string>
+    <string name="pref_learning_category">English listening</string>
+    <string name="pref_learning_ai_title">Subtitle AI</string>
+    <string name="pref_learning_ai_summary">Set up Chinese translations, sentence explanations and vocabulary</string>
+    <string name="pref_learning_ai_notice">Use an OpenAI-compatible Chat Completions provider. Translation sends up to six subtitle lines at a time. Explain sends the selected line. No audio is sent. Results are cached on this device. Your provider may charge for requests.</string>
+    <string name="pref_learning_ai_url">HTTPS base URL</string>
+    <string name="pref_learning_ai_example">Example: https://api.openai.com/v1</string>
+    <string name="pref_learning_ai_model">Model ID</string>
+    <string name="pref_learning_ai_explain_model">Explanation model ID (optional)</string>
+    <string name="pref_learning_ai_key">API key</string>
+    <string name="pref_learning_ai_keep">Leave blank to keep the saved key for the same URL.</string>
+    <string name="pref_learning_ai_invalid_url">Use an HTTPS base URL without credentials, a query or a fragment.</string>
+    <string name="pref_learning_ai_invalid_model">Enter a model ID.</string>
+    <string name="pref_learning_ai_invalid_key">Enter an API key for this provider.</string>
+    <string name="pref_learning_ai_save">Save</string>
+    <string name="pref_learning_ai_failed">Could not save securely. Re-enter your key and try again.</string>
+    <string name="pref_learning_ai_reset">Remove the saved settings, key and cached results? This also turns off headset learning mode.</string>
+    <string name="pref_learning_headset_title">Headset learning mode</string>
+    <string name="pref_learning_headset_summary">Use a media button to pause and hear a Chinese explanation. Requires Android 9+, timed subtitles and a Chinese voice.</string>
+    <string name="pref_learning_headset_consent">The selected media key can send the current subtitle to your AI provider while playing locally, even when locked. Your system speech engine reads the explanation. In-app controls and casting stay unchanged.</string>
+    <string name="pref_learning_headset_trigger_title">Explain using</string>
+    <string name="pref_learning_headset_trigger_previous">Previous track</string>
+    <string name="pref_learning_headset_trigger_pause">Bluetooth pause (tap again to resume)</string>
+    <string-array name="pref_learning_headset_triggers">
+        <item>@string/pref_learning_headset_trigger_previous</item>
+        <item>@string/pref_learning_headset_trigger_pause</item>
+    </string-array>
+    <string-array name="pref_learning_headset_trigger_values" translatable="false">
+        <item>previous</item>
+        <item>pause</item>
+    </string-array>
     <string name="preference_search_hint">Search…</string>
     <string name="preference_search_no_results">No results</string>
     <string name="preference_search_clear_history">Clear history</string>
@@ -1052,6 +1082,40 @@
     <string name="echo_share_heading">My favorite podcasts</string>
     <string name="echo_share">My year %d in podcasts. #AntennaPodEcho</string>
 
+    <string name="episode_timed_captions">Publisher-provided synced captions</string>
+    <string name="episode_plain_transcript">Publisher transcript without timestamps</string>
+    <string name="study_bilingual">Bilingual</string>
+    <string name="study_explain">Explain</string>
+    <string name="study_show_cover">Show cover</string>
+    <string name="study_load_error">Could not load captions. Tap to retry.</string>
+    <string name="study_explaining">Explaining this line and its vocabulary…</string>
+    <string name="study_explain_error">Could not explain this line. Check your AI settings and try again.</string>
+    <string name="study_translation_error">Translation unavailable. Tap to retry.</string>
+    <string name="study_translating">Translating…</string>
+    <string name="study_replay_line">Play from %1$s: %2$s</string>
+    <string name="study_explain_line">Explain this line</string>
+    <string name="study_generate">Generate subtitles</string>
+    <string name="study_generate_hint">English · On device</string>
+    <string name="study_download_episode">Download episode for subtitles</string>
+    <string name="study_downloading_episode">Downloading episode · %1$d%%</string>
+    <string name="study_download_model">Download English speech model?</string>
+    <string name="study_model_notice">Download Whisper base.en once (about 60 MB) over your current network. Mobile data charges may apply. This episode is transcribed on your device without uploading audio. Long episodes can take time and use battery.</string>
+    <string name="study_downloading_model">Downloading model · %1$d%%</string>
+    <string name="study_generating">AI subtitles · %1$d%%</string>
+    <string name="study_generated">AI subtitles · On device</string>
+    <string name="study_show_generated">Show AI subtitles</string>
+    <string name="study_partial">AI subtitles through %1$s</string>
+    <string name="study_resume">Resume</string>
+    <string name="study_generate_failed">Could not generate subtitles.</string>
+    <string name="study_model_failed">Model download or verification failed.</string>
+    <string name="study_audio_failed">Check the episode file or download it again.</string>
+    <string name="study_storage_failed">Check free storage space.</string>
+    <string name="study_unsupported">On-device subtitles unavailable on this device.</string>
+    <string name="study_no_speech">No speech detected.</string>
+    <string name="learning_headset_no_cue">No recent subtitle. Press Play to resume.</string>
+    <string name="learning_headset_error">Could not explain this subtitle. Check your AI settings and connection.</string>
+    <string name="learning_headset_voice_error">Cannot read aloud. Check audio output and your Chinese text-to-speech voice.</string>
+
     <!-- WearOS specific strings (unused in main app module, so we need to suppress the warnings) -->
     <string name="wearos_connected_to" tools:ignore="UnusedResources">Connected to %s</string>
     <string name="wearos_version" tools:ignore="UnusedResources">Version %s</string>
@@ -1064,4 +1128,5 @@
     <string name="wearos_download_to_watch" tools:ignore="UnusedResources">Download to watch</string>
     <string name="wearos_delete_from_watch" tools:ignore="UnusedResources">Delete from watch</string>
     <string name="wearos_on_watch" tools:ignore="UnusedResources">On watch</string>
+    <string name="episode_transcript_badge_generated">On-device generated subtitles available</string>
 </resources>

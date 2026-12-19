@@ -8,8 +8,12 @@ import androidx.annotation.NonNull;
 import androidx.collection.ArrayMap;
 import androidx.preference.ListPreference;
 import androidx.preference.Preference;
+import androidx.preference.SwitchPreferenceCompat;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import de.danoeh.antennapod.R;
+import de.danoeh.antennapod.net.common.learning.LearningAi;
 import de.danoeh.antennapod.storage.preferences.UserPreferences;
+import de.danoeh.antennapod.ui.preferences.LearningAiDialog;
 import de.danoeh.antennapod.ui.preferences.screen.AnimatedPreferenceFragment;
 import de.danoeh.antennapod.ui.screen.feed.preferences.SkipPreferenceDialog;
 import de.danoeh.antennapod.ui.screen.playback.VariableSpeedDialog;
@@ -38,6 +42,7 @@ public class PlaybackPreferencesFragment extends AnimatedPreferenceFragment {
     private void setupPlaybackScreen() {
         final Activity activity = getActivity();
 
+        setupLearning();
         findPreference(PREF_PLAYBACK_SPEED_LAUNCHER).setOnPreferenceClickListener(preference -> {
             new VariableSpeedDialog().show(getChildFragmentManager(), null);
             return true;
@@ -56,6 +61,32 @@ public class PlaybackPreferencesFragment extends AnimatedPreferenceFragment {
         }
 
         buildEnqueueLocationPreference();
+    }
+
+    private void setupLearning() {
+        SwitchPreferenceCompat headset = requirePreference("prefLearningHeadset");
+        headset.setEnabled(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P);
+        requirePreference("prefLearningAi").setOnPreferenceClickListener(preference -> {
+            LearningAiDialog.show(requireContext(), () -> { }, () -> headset.setChecked(false));
+            return true;
+        });
+        headset.setOnPreferenceChangeListener((preference, enabling) -> {
+            if (!Boolean.TRUE.equals(enabling)) {
+                return true;
+            }
+            Runnable confirm = () -> new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.pref_learning_headset_title)
+                    .setMessage(R.string.pref_learning_headset_consent)
+                    .setPositiveButton(R.string.confirm_label, (dialog, which) -> headset.setChecked(true))
+                    .setNegativeButton(R.string.cancel_label, null)
+                    .show();
+            if (LearningAi.isConfigured(requireContext())) {
+                confirm.run();
+            } else {
+                LearningAiDialog.show(requireContext(), confirm);
+            }
+            return false;
+        });
     }
 
     private void buildEnqueueLocationPreference() {

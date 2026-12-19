@@ -92,6 +92,7 @@ public class Media3PlaybackService extends MediaLibraryService {
     private ExoPlayer exoPlayer;
     private Player player;
     private MediaLibrarySession mediaSession;
+    private HeadsetLearning headsetLearning;
     private FeedMedia currentPlayable;
     private String pendingStreamMediaId;
     private boolean allowStreamingThisTime = false;
@@ -270,6 +271,7 @@ public class Media3PlaybackService extends MediaLibraryService {
             }
         };
         player.addListener(playerListener);
+        headsetLearning = new HeadsetLearning(this, player);
         mediaSession = new MediaLibraryService.MediaLibrarySession.Builder(this, player, sessionCallback)
                 .setSessionActivity(new MainActivityStarter(this).withOpenPlayer().getPendingIntent())
                 .build();
@@ -316,6 +318,14 @@ public class Media3PlaybackService extends MediaLibraryService {
     }
 
     MediaLibrarySessionCallback sessionCallback = new MediaLibrarySessionCallback(this) {
+        @Override
+        @UnstableApi
+        public boolean onMediaButtonEvent(@NonNull MediaSession session,
+                @NonNull MediaSession.ControllerInfo controller, @NonNull Intent intent) {
+            return headsetLearning.onMediaButton(controller, intent, currentPlayable)
+                    || super.onMediaButtonEvent(session, controller, intent);
+        }
+
         @Override
         @NonNull
         @UnstableApi
@@ -494,6 +504,9 @@ public class Media3PlaybackService extends MediaLibraryService {
     @Override
     public void onDestroy() {
         PlaybackServiceInterface.isPlaying = false;
+        if (headsetLearning != null) {
+            headsetLearning.cancel();
+        }
         cancelPositionObserver();
         if (sleepTimer != null) {
             sleepTimer.stop();

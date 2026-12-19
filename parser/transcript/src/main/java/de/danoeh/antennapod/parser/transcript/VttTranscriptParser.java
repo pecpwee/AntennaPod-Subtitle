@@ -39,7 +39,8 @@ public class VttTranscriptParser {
         str = str.replaceAll("\r\n?", "\n");
         List<String> lines = Arrays.asList(str.split("\n"));
 
-        Transcript transcript = new Transcript();
+        Transcript cues = new Transcript();
+        Transcript transcript = new Transcript(cues);
         Iterator<String> iterator = lines.iterator();
         Set<String> speakers = new HashSet<>();
         String speaker = "";
@@ -67,6 +68,9 @@ public class VttTranscriptParser {
             }
 
             payload = Jsoup.parse(payload).text(); // remove all HTML tags
+            if (!TranscriptParser.addCue(cues, timings.start, timings.end, payload, speaker)) {
+                continue;
+            }
 
             // should we merge this segment with the previous one?
             if (segment != null && segment.getSpeaker().equals(speaker)

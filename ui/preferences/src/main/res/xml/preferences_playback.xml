@@ -2,6 +2,26 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:search="http://schemas.android.com/apk/com.bytehamster.lib.preferencesearch">
 
+    <PreferenceCategory android:title="@string/pref_learning_category">
+        <Preference
+                android:key="prefLearningAi"
+                android:summary="@string/pref_learning_ai_summary"
+                android:title="@string/pref_learning_ai_title"/>
+        <SwitchPreferenceCompat
+                android:defaultValue="false"
+                android:key="prefLearningHeadset"
+                android:summary="@string/pref_learning_headset_summary"
+                android:title="@string/pref_learning_headset_title"/>
+        <de.danoeh.antennapod.ui.preferences.preference.MaterialListPreference
+                android:defaultValue="previous"
+                android:dependency="prefLearningHeadset"
+                android:entries="@array/pref_learning_headset_triggers"
+                android:entryValues="@array/pref_learning_headset_trigger_values"
+                android:key="prefLearningHeadsetTrigger"
+                android:title="@string/pref_learning_headset_trigger_title"
+                android:summary="%s"/>
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="@string/interruptions">
         <SwitchPreferenceCompat
                 android:defaultValue="true"

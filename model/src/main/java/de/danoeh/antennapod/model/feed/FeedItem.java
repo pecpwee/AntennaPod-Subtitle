@@ -6,6 +6,7 @@ import androidx.annotation.Nullable;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.Serializable;
+import java.net.URI;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -45,7 +46,7 @@ public class FeedItem implements Serializable {
     private String socialInteractUrl;
     private String podcastIndexTranscriptUrl;
     private String podcastIndexTranscriptType;
-    private Transcript transcript;
+    private transient volatile Transcript transcript;
 
     private int state;
     public static final int NEW = -1;
@@ -101,10 +102,7 @@ public class FeedItem implements Serializable {
         this.autoDownloadEnabled = autoDownloadEnabled;
         this.podcastIndexChapterUrl = podcastIndexChapterUrl;
         this.socialInteractUrl = socialInteractUrl;
-        if (transcriptUrl != null) {
-            this.podcastIndexTranscriptUrl = transcriptUrl;
-            this.podcastIndexTranscriptType = transcriptType;
-        }
+        updateTranscriptPreferredFormat(transcriptType, transcriptUrl);
     }
 
     /**
@@ -175,11 +173,11 @@ public class FeedItem implements Serializable {
         if (other.socialInteractUrl != null) {
             socialInteractUrl = other.socialInteractUrl;
         }
-        if (other.getTranscriptUrl() != null) {
+        if (other.getTranscriptUrl() != null && (!other.getTranscriptUrl().equals(podcastIndexTranscriptUrl)
+                || !Objects.equals(other.getTranscriptType(), podcastIndexTranscriptType))) {
             podcastIndexTranscriptUrl = other.podcastIndexTranscriptUrl;
-        }
-        if (other.getTranscriptType() != null) {
             podcastIndexTranscriptType = other.podcastIndexTranscriptType;
+            transcript = null;
         }
     }
 
@@ -460,14 +458,25 @@ public class FeedItem implements Serializable {
     }
 
     public void updateTranscriptPreferredFormat(String typeStr, String url) {
-        if (StringUtils.isEmpty(typeStr) || StringUtils.isEmpty(url)) {
+        if (StringUtils.isBlank(typeStr) || StringUtils.isBlank(url)) {
             return;
         }
         TranscriptType type = TranscriptType.fromMime(typeStr);
         TranscriptType previousType = TranscriptType.fromMime(podcastIndexTranscriptType);
-        if (type.priority > previousType.priority) {
-            podcastIndexTranscriptUrl = url;
+        if (type.priority > previousType.priority && isTranscriptUrl(url.trim())) {
+            podcastIndexTranscriptUrl = url.trim();
             podcastIndexTranscriptType = type.canonicalMime;
+            transcript = null;
+        }
+    }
+
+    private static boolean isTranscriptUrl(String url) {
+        try {
+            URI uri = URI.create(url);
+            return uri.getHost() != null && ("https".equalsIgnoreCase(uri.getScheme())
+                    || "http".equalsIgnoreCase(uri.getScheme()));
+        } catch (IllegalArgumentException e) {
+            return false;
         }
     }
 
@@ -480,7 +489,11 @@ public class FeedItem implements Serializable {
     }
 
     public boolean hasTranscript() {
-        return (podcastIndexTranscriptUrl != null);
+        return podcastIndexTranscriptUrl != null && !hasPlainTranscript();
+    }
+
+    public boolean hasPlainTranscript() {
+        return TranscriptType.TEXT.canonicalMime.equals(podcastIndexTranscriptType);
     }
 
     @NonNull

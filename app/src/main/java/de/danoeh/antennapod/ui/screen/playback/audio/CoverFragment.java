@@ -42,6 +42,8 @@ import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.MoreExecutors;
 import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.activity.MainActivity;
+import de.danoeh.antennapod.event.EpisodeDownloadEvent;
+import de.danoeh.antennapod.event.FeedItemEvent;
 import de.danoeh.antennapod.event.MessageEvent;
 import de.danoeh.antennapod.event.PlayerStatusEvent;
 import de.danoeh.antennapod.event.playback.CoverVideoAttachedEvent;
@@ -92,10 +94,12 @@ public class CoverFragment extends Fragment {
     private FeedMedia media;
     private MediaController mediaController;
     private ListenableFuture<MediaController> controllerFuture;
+    private StudyPanel studyPanel;
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         viewBinding = CoverFragmentBinding.inflate(inflater);
+        studyPanel = new StudyPanel(viewBinding.studyPanel);
         viewBinding.imgvCover.setOnClickListener(v -> {
             if (PlaybackServiceInterface.isPlaying) {
                 PlaybackController.bindToMedia3Service(getActivity(), MediaController::pause);
@@ -302,6 +306,7 @@ public class CoverFragment extends Fragment {
     public void onPause() {
         super.onPause();
         if (viewBinding != null) {
+            studyPanel.stop();
             viewBinding.videoPlayerView.setPlayer(null);
         }
     }
@@ -355,12 +360,27 @@ public class CoverFragment extends Fragment {
         if (viewBinding == null) {
             return;
         }
+        int sheetState = ((MainActivity) requireActivity()).getBottomSheet().getState();
         if (media == null || media.getMediaType() != MediaType.VIDEO) {
-            releaseVideoPlayer();
+            boolean expanded = isResumed() && sheetState == BottomSheetBehavior.STATE_EXPANDED;
+            if (expanded && media != null && (media.hasTranscript() || media.localFileAvailable())
+                    && PlaybackServiceInterface.isPlaying) {
+                if (controllerFuture == null) {
+                    connectVideoController();
+                }
+            } else {
+                releaseVideoPlayer();
+            }
+            if (expanded) {
+                studyPanel.bind(media, mediaController);
+            } else {
+                studyPanel.stop();
+            }
             viewBinding.videoPlayerView.setVisibility(View.GONE);
             viewBinding.imgvCover.setVisibility(View.VISIBLE);
             return;
         }
+        studyPanel.clear();
         if (isResumed() && controllerFuture == null) {
             connectVideoController();
         }
@@ -371,7 +391,6 @@ public class CoverFragment extends Fragment {
         }
         boolean showVideo = mediaController.getDeviceInfo().playbackType != DeviceInfo.PLAYBACK_TYPE_REMOTE;
         viewBinding.videoPlayerView.setVisibility(showVideo ? View.VISIBLE : View.GONE);
-        int sheetState = ((MainActivity) requireActivity()).getBottomSheet().getState();
         boolean sheetVisible = sheetState != BottomSheetBehavior.STATE_COLLAPSED
                 && sheetState != BottomSheetBehavior.STATE_HIDDEN;
         Player player = showVideo && isResumed() && sheetVisible ? mediaController : null;
@@ -418,11 +437,30 @@ public class CoverFragment extends Fragment {
         if (disposable != null) {
             disposable.dispose();
         }
+        studyPanel.clear();
+        studyPanel = null;
         viewBinding = null;
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
+    public void onFeedItemChanged(FeedItemEvent event) {
+        if (media != null && FeedItemEvent.indexOfItemWithId(event.items, media.getItemId()) != -1) {
+            loadMediaInfo();
+        }
+    }
+
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    public void onDownloadChanged(EpisodeDownloadEvent event) {
+        if (media != null && !media.isDownloaded()) {
+            studyPanel.refreshDownload();
+        }
+    }
+
+    @Subscribe(threadMode = ThreadMode.MAIN)
     public void onPlayerStatusEvent(PlayerStatusEvent event) {
+        if (media != null && media.getId() != PlaybackPreferences.getCurrentlyPlayingFeedMediaId()) {
+            studyPanel.clear();
+        }
         loadMediaInfo();
     }
 
@@ -431,6 +469,7 @@ public class CoverFragment extends Fragment {
         if (media == null) {
             return;
         }
+        studyPanel.setPosition(event.getPosition());
         int newChapterIndex = Chapter.getAfterPosition(media.getChapters(), event.getPosition());
         if (newChapterIndex != displayedChapterIndex) {
             refreshChapterData(newChapterIndex);

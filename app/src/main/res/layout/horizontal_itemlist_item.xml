@@ -51,6 +51,19 @@
                             tools:src="@tools:sample/avatars" />
 
                         <ImageView
+                            android:id="@+id/transcriptBadge"
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:layout_gravity="top|start"
+                            android:layout_margin="6dp"
+                            android:background="@drawable/bg_circle"
+                            android:padding="4dp"
+                            android:visibility="gone"
+                            app:tint="?attr/colorOnPrimary"
+                            tools:src="@drawable/ic_episode_captions"
+                            tools:visibility="visible" />
+
+                        <ImageView
                             android:layout_width="48dp"
                             android:layout_height="48dp"
                             android:layout_gravity="bottom|end"

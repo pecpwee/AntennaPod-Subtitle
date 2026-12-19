@@ -1,0 +1,31 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(podcast_whisper VERSION 1.8.3 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "")
+set(GGML_NATIVE OFF CACHE BOOL "")
+set(GGML_OPENMP OFF CACHE BOOL "")
+set(GGML_CCACHE OFF CACHE BOOL "")
+set(GGML_CPU_REPACK OFF CACHE BOOL "")
+set(WHISPER_ALL_WARNINGS OFF CACHE BOOL "")
+add_compile_options(-O3 -fvisibility=hidden)
+
+set(cache_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../../.gradle/whisper")
+set(archive "${cache_dir}/whisper-${PROJECT_VERSION}.tar.gz")
+set(upstream "${cache_dir}/whisper.cpp-${PROJECT_VERSION}")
+file(MAKE_DIRECTORY "${cache_dir}")
+file(LOCK "${cache_dir}/download.lock" TIMEOUT 300)
+file(DOWNLOAD "https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/v${PROJECT_VERSION}"
+        "${archive}" TLS_VERIFY ON TIMEOUT 240
+        EXPECTED_HASH SHA256=870ba21409cdf66697dc4db15ebdb13bc67037d76c7cc63756c81471d8f1731a)
+if(NOT EXISTS "${upstream}/.complete")
+    file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${cache_dir}")
+    file(TOUCH "${upstream}/.complete")
+endif()
+file(LOCK "${cache_dir}/download.lock" RELEASE)
+add_subdirectory("${upstream}" whisper EXCLUDE_FROM_ALL)
+
+add_library(podcast_whisper SHARED whisper_jni.cpp)
+target_link_libraries(podcast_whisper PRIVATE whisper log android)
+target_link_options(podcast_whisper PRIVATE -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384)

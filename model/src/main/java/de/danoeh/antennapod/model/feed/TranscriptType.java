@@ -1,9 +1,12 @@
 package de.danoeh.antennapod.model.feed;
 
+import java.util.Locale;
+
 public enum TranscriptType {
     JSON(4, "application/json"),
     VTT(3, "text/vtt"),
     SRT(2, "application/srt"),
+    TEXT(1, "text/plain"),
     NONE(0, "");
 
     public final int priority;
@@ -18,10 +21,13 @@ public enum TranscriptType {
         if (type == null) {
             return NONE;
         }
-        return switch (type) {
+        int separator = type.indexOf(';');
+        String mime = separator < 0 ? type : type.substring(0, separator);
+        return switch (mime.trim().toLowerCase(Locale.ROOT)) {
             case "application/json" -> JSON;
             case "text/vtt" -> VTT;
             case "application/srt", "application/srr", "application/x-subrip" -> SRT;
+            case "text/plain" -> TEXT;
             default -> NONE;
         };
     }

@@ -40,7 +40,7 @@ public class PodcastIndex extends Namespace {
         } else if (TRANSCRIPT.equals(localName)) {
             String href = attributes.getValue(URL);
             String type = attributes.getValue(TYPE);
-            if (!TextUtils.isEmpty(href) && !TextUtils.isEmpty(type)) {
+            if (state.getCurrentItem() != null && !TextUtils.isEmpty(href) && !TextUtils.isEmpty(type)) {
                 state.getCurrentItem().setTranscriptUrl(type, href);
             }
         }
