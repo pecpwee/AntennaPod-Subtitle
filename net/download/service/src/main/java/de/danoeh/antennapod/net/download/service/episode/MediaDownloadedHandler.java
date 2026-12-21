@@ -7,10 +7,11 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 
 import de.danoeh.antennapod.model.MediaMetadataRetrieverCompat;
+import de.danoeh.antennapod.event.StudyMediaEvent;
+import org.greenrobot.eventbus.EventBus;
 import de.danoeh.antennapod.model.feed.Feed;
 import de.danoeh.antennapod.net.sync.serviceinterface.SynchronizationQueue;
 import de.danoeh.antennapod.ui.chapters.ChapterUtils;
-import org.apache.commons.lang3.StringUtils;
 
 import java.io.File;
 import java.io.IOException;
@@ -73,10 +74,7 @@ public class MediaDownloadedHandler implements Runnable {
             }
             FeedItem item = media.getItem();
             if (item != null && item.hasTranscript()) {
-                String transcript = TranscriptUtils.loadTranscriptFromUrl(item.getTranscriptUrl(), true);
-                if (!StringUtils.isEmpty(transcript)) {
-                    TranscriptUtils.storeTranscript(media, transcript);
-                }
+                TranscriptUtils.loadTranscript(media, true);
             }
         } catch (InterruptedIOException ignore) {
             // Ignore
@@ -107,6 +105,7 @@ public class MediaDownloadedHandler implements Runnable {
                 // so we do it after the enclosing media has been updated above,
                 // to ensure subscribers will get the updated FeedMedia as well
                 DBWriter.setFeedItem(item, broadcastUnreadStateUpdate).get();
+                EventBus.getDefault().post(new StudyMediaEvent(media, StudyMediaEvent.Action.DOWNLOADED));
             }
         } catch (InterruptedException e) {
             Log.e(TAG, "MediaHandlerThread was interrupted");

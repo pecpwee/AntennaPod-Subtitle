@@ -1,25 +1,98 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:search="http://schemas.android.com/apk/com.bytehamster.lib.preferencesearch">
 
-    <PreferenceCategory android:title="@string/pref_learning_category">
+    <PreferenceCategory android:title="@string/study_model_category" app:iconSpaceReserved="false">
+        <de.danoeh.antennapod.ui.preferences.preference.SpeechModelPreference
+                android:key="prefStudyModelBase"
+                android:title="@string/study_model_base"/>
+        <de.danoeh.antennapod.ui.preferences.preference.SpeechModelPreference
+                android:key="prefStudyModelSmall"
+                android:title="@string/study_model_small"/>
         <Preference
+                android:selectable="false"
+                android:summary="@string/study_model_help"
+                app:iconSpaceReserved="false"/>
+        <SwitchPreferenceCompat
+                android:defaultValue="false"
+                android:key="prefStudyAutoGenerate"
+                app:singleLineTitle="false"
+                android:summary="@string/study_auto_generate_summary"
+                android:title="@string/study_auto_generate"
+                app:iconSpaceReserved="false"/>
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/pref_learning_category" app:iconSpaceReserved="false">
+        <Preference
+                app:iconSpaceReserved="false"
                 android:key="prefLearningAi"
+                app:singleLineTitle="false"
                 android:summary="@string/pref_learning_ai_summary"
                 android:title="@string/pref_learning_ai_title"/>
         <SwitchPreferenceCompat
+                app:iconSpaceReserved="false"
+                android:defaultValue="false"
+                android:key="prefStudyAutoTranslate"
+                app:singleLineTitle="false"
+                android:title="@string/study_auto_translate"/>
+        <SwitchPreferenceCompat
+                app:iconSpaceReserved="false"
                 android:defaultValue="false"
                 android:key="prefLearningHeadset"
+                app:singleLineTitle="false"
                 android:summary="@string/pref_learning_headset_summary"
                 android:title="@string/pref_learning_headset_title"/>
         <de.danoeh.antennapod.ui.preferences.preference.MaterialListPreference
+                app:iconSpaceReserved="false"
                 android:defaultValue="previous"
                 android:dependency="prefLearningHeadset"
                 android:entries="@array/pref_learning_headset_triggers"
                 android:entryValues="@array/pref_learning_headset_trigger_values"
                 android:key="prefLearningHeadsetTrigger"
+                app:singleLineTitle="false"
                 android:title="@string/pref_learning_headset_trigger_title"
                 android:summary="%s"/>
+        <SwitchPreferenceCompat
+                app:iconSpaceReserved="false"
+                android:defaultValue="false"
+                android:key="prefLearningExplainContext"
+                app:singleLineTitle="false"
+                android:summary="@string/study_context_summary"
+                android:title="@string/study_context"/>
+        <Preference
+                app:iconSpaceReserved="false"
+                android:key="prefStudyNotebook"
+                app:singleLineTitle="false"
+                android:title="@string/study_notebook"/>
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/study_background_category" app:iconSpaceReserved="false">
+        <SwitchPreferenceCompat
+                app:iconSpaceReserved="false"
+                android:defaultValue="true"
+                android:key="prefStudyWifiOnly"
+                app:singleLineTitle="false"
+                android:summary="@string/study_wifi_summary"
+                android:title="@string/study_wifi"/>
+        <SwitchPreferenceCompat
+                app:iconSpaceReserved="false"
+                android:defaultValue="false"
+                android:key="prefStudyCharging"
+                app:singleLineTitle="false"
+                android:title="@string/study_charging"/>
+        <SwitchPreferenceCompat
+                app:iconSpaceReserved="false"
+                android:defaultValue="false"
+                android:key="prefStudyKeep"
+                app:singleLineTitle="false"
+                android:summary="@string/study_keep_summary"
+                android:title="@string/study_keep"/>
+        <Preference
+                app:iconSpaceReserved="false"
+                android:key="prefStudyStorage"
+                app:singleLineTitle="false"
+                android:title="@string/study_storage"/>
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/interruptions">

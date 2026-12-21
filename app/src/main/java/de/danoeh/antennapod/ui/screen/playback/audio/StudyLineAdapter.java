@@ -13,6 +13,7 @@ import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.databinding.StudyLineBinding;
 import de.danoeh.antennapod.model.feed.Transcript;
 import de.danoeh.antennapod.model.feed.TranscriptSegment;
+import de.danoeh.antennapod.net.common.learning.LearningAi;
 import de.danoeh.antennapod.ui.common.Converter;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Single;
@@ -20,26 +21,47 @@ import io.reactivex.rxjava3.disposables.Disposable;
 import io.reactivex.rxjava3.functions.BiFunction;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 final class StudyLineAdapter extends RecyclerView.Adapter<StudyLineAdapter.Holder> {
-    private static final int BATCH_SIZE = 5;
+    private static final int PREFETCH_LINES = 20;
     private Transcript cues;
     private final StudyPanel panel;
     private final BiFunction<Context, List<String>, List<String>> translator;
+    private final long mediaId;
     private final LruCache<Integer, String> translations = new LruCache<>(128);
     private int active = -1;
-    private int anchor;
-    private int pendingStart = -1;
-    private int pendingCount;
+    private int anchor = -1;
+    private long offsetMs;
+    private TranslationBatch pendingBatch;
     private Disposable pending;
 
     StudyLineAdapter(Transcript cues, StudyPanel panel, BiFunction<Context, List<String>, List<String>> translator) {
+        this(cues, panel, translator, 0);
+    }
+
+    StudyLineAdapter(Transcript cues, StudyPanel panel, long mediaId) {
+        this(cues, panel, null, mediaId);
+    }
+
+    private StudyLineAdapter(Transcript cues, StudyPanel panel, BiFunction<Context, List<String>, List<String>> translator,
+            long mediaId) {
         this.translator = translator;
+        this.mediaId = mediaId;
         this.cues = cues;
         this.panel = panel;
+    }
+
+    void setOffset(long offsetMs) {
+        if (this.offsetMs != offsetMs) {
+            this.offsetMs = offsetMs;
+            notifyItemRangeChanged(0, getItemCount());
+        }
+    }
+
+    String translationAt(int index) {
+        return translations.get(index);
     }
 
     @Override
@@ -61,12 +83,12 @@ final class StudyLineAdapter extends RecyclerView.Adapter<StudyLineAdapter.Holde
         row.getRoot().setActivated(position == active);
         row.original.setText(cue.getWords());
         String translation = translations.get(position);
-        if (translation == null && position >= pendingStart && position < pendingStart + pendingCount) {
+        if (translation == null && pendingBatch != null && pendingBatch.positions.contains(position)) {
             translation = context.getString(R.string.study_translating);
         }
         row.translation.setText(translation);
         row.translation.setVisibility(translation == null ? View.GONE : View.VISIBLE);
-        String time = Converter.getDurationStringLong((int) cue.getStartTime());
+        String time = Converter.getDurationStringLong((int) Math.max(0, cue.getStartTime() + offsetMs));
         String text = translation == null ? cue.getWords() : cue.getWords() + "\n" + translation;
         row.getRoot().setContentDescription(context.getString(R.string.study_replay_line, time, text));
         row.getRoot().setOnClickListener(v -> panel.playFrom(cue));
@@ -93,6 +115,9 @@ final class StudyLineAdapter extends RecyclerView.Adapter<StudyLineAdapter.Holde
         }
         cues = next;
         if (getItemCount() > count) {
+            if (count > 0 && translations.remove(count - 1) != null) {
+                notifyItemChanged(count - 1);
+            }
             notifyItemRangeInserted(count, getItemCount() - count);
         }
         return true;
@@ -112,62 +137,54 @@ final class StudyLineAdapter extends RecyclerView.Adapter<StudyLineAdapter.Holde
     }
 
     void translate(Context context, int position) {
-        anchor = position;
-        if (pending != null) {
-            if ((position == pendingStart - 1 && translations.get(position) != null)
-                    || (position >= pendingStart && position < pendingStart + pendingCount)) {
-                return;
-            }
+        if (anchor >= 0 && Math.abs(position - anchor) >= PREFETCH_LINES) {
             cancel();
         }
-        int start = translations.get(anchor) == null ? anchor : anchor + 1;
-        if (start >= getItemCount() || translations.get(start) != null) {
+        anchor = position;
+        prefetch(context);
+    }
+
+    private void prefetch(Context context) {
+        if (pending != null) {
             return;
         }
-        List<String> lines = batch(cues, start);
-        if (lines.isEmpty()) {
-            panel.showTranslationError();
+        TranslationBatch batch = TranslationBatch.at(cues, anchor, anchor + PREFETCH_LINES,
+                translations.snapshot().keySet());
+        if (batch.lines.isEmpty()) {
             return;
         }
-        pendingStart = start;
-        pendingCount = lines.size();
-        notifyItemRangeChanged(start, pendingCount);
+        pendingBatch = batch;
+        updateRows(batch);
         pending = Single.timer(150, TimeUnit.MILLISECONDS, Schedulers.io())
-                .map(ignored -> translator.apply(context, lines))
+                .map(ignored -> translator != null ? translator.apply(context, batch.lines)
+                        : LearningAi.translateEpisode(context, mediaId, batch.scopes, batch.lines))
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(results -> {
                     for (int i = 0; i < results.size(); i++) {
-                        translations.put(start + i, results.get(i));
+                        int position = batch.positions.get(i);
+                        if (batch.scopes.get(i).equals(TranslationBatch.scope(cues, position))) {
+                            translations.put(position, results.get(i));
+                        }
                     }
                     clearPending();
-                    if (anchor != start && anchor >= start + lines.size() - 1) {
-                        translate(context, anchor);
-                    }
+                    prefetch(context);
                 }, error -> {
                     clearPending();
                     panel.showTranslationError();
                 });
     }
 
-    static List<String> batch(Transcript cues, int start) {
-        List<String> lines = new ArrayList<>(BATCH_SIZE);
-        int chars = 0;
-        for (int i = start; i < cues.getSegmentCount() && lines.size() < BATCH_SIZE; i++) {
-            String text = cues.getSegmentAt(i).getWords();
-            if (text == null || text.trim().isEmpty() || text.length() > 3000 || chars + text.length() > 6000) {
-                break;
-            }
-            lines.add(text);
-            chars += text.length();
-        }
-        return lines;
+    private void clearPending() {
+        TranslationBatch batch = pendingBatch;
+        pending = null;
+        pendingBatch = null;
+        updateRows(batch);
     }
 
-    private void clearPending() {
-        pending = null;
-        notifyItemRangeChanged(pendingStart, pendingCount);
-        pendingStart = -1;
-        pendingCount = 0;
+    private void updateRows(TranslationBatch batch) {
+        for (int position : batch.positions) {
+            notifyItemChanged(position);
+        }
     }
 
     private void cancel() {
@@ -179,6 +196,7 @@ final class StudyLineAdapter extends RecyclerView.Adapter<StudyLineAdapter.Holde
 
     void clearTranslations() {
         cancel();
+        anchor = -1;
         translations.evictAll();
         notifyItemRangeChanged(0, getItemCount());
     }

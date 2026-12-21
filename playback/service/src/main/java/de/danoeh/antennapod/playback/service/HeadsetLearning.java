@@ -10,6 +10,7 @@ import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.media.MediaRouter;
 import android.os.Build;
 import android.os.Process;
 import android.view.KeyEvent;
@@ -29,6 +30,7 @@ import de.danoeh.antennapod.model.feed.Transcript;
 import de.danoeh.antennapod.net.common.learning.LearningAi;
 import de.danoeh.antennapod.ui.appstartintent.MediaButtonStarter;
 import de.danoeh.antennapod.ui.transcript.GeneratedTranscriptStore;
+import de.danoeh.antennapod.ui.transcript.StudySettings;
 import de.danoeh.antennapod.ui.transcript.TranscriptUtils;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Maybe;
@@ -49,6 +51,7 @@ final class HeadsetLearning implements Player.Listener, SharedPreferences.OnShar
     private final Player player;
     private final SharedPreferences preferences;
     private Disposable request;
+    private boolean pausing;
     private final BroadcastReceiver disconnect = new BroadcastReceiver() {
         @Override
         public void onReceive(Context receiverContext, Intent intent) {
@@ -78,8 +81,22 @@ final class HeadsetLearning implements Player.Listener, SharedPreferences.OnShar
                 || key.isCanceled() || !isSystemButton(controller)) {
             return false;
         }
+        return trigger(key.getKeyCode(), media);
+    }
+
+    boolean onTransport(@Nullable MediaSession.ControllerInfo controller, int code, @Nullable FeedMedia media) {
+        if (pausing || Build.VERSION.SDK_INT < Build.VERSION_CODES.P || !preferences.getBoolean(ENABLED, false)
+                || controller == null || controller.getUid() == Process.myUid()
+                || !controller.isTrusted() || controller.getUid() < 0
+                || (isPauseKey(code) && !"com.android.bluetooth".equals(controller.getPackageName()))) {
+            return false;
+        }
+        return trigger(code, media);
+    }
+
+    @RequiresApi(Build.VERSION_CODES.P)
+    private boolean trigger(int code, @Nullable FeedMedia media) {
         boolean pauseTrigger = usesPauseTrigger();
-        int code = key.getKeyCode();
         if (pauseTrigger ? (!isPauseKey(code) || !player.isPlaying() || !hasBluetoothMediaOutput())
                 : code != KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
             return false;
@@ -92,8 +109,13 @@ final class HeadsetLearning implements Player.Listener, SharedPreferences.OnShar
                 && !GeneratedTranscriptStore.has(context, media)) || !LearningAi.isConfigured(context)) {
             return false;
         }
-        long position = player.getCurrentPosition();
-        player.pause();
+        long position = player.getCurrentPosition() - StudySettings.offset(context, media.getId());
+        pausing = true;
+        try {
+            player.pause();
+        } finally {
+            pausing = false;
+        }
         if (!player.getPlayWhenReady()) {
             explain(media, position, pauseTrigger);
         }
@@ -118,12 +140,12 @@ final class HeadsetLearning implements Player.Listener, SharedPreferences.OnShar
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
             return audioManager.getAudioDevicesForAttributes(media).stream().anyMatch(HeadsetLearning::isBluetoothMedia);
         }
-        for (AudioDeviceInfo output : audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-            if (isBluetoothMedia(output)) {
-                return true;
-            }
-        }
-        return false;
+        return selectedBluetoothRoute(context.getSystemService(MediaRouter.class));
+    }
+
+    static boolean selectedBluetoothRoute(MediaRouter router) {
+        MediaRouter.RouteInfo route = router == null ? null : router.getSelectedRoute(MediaRouter.ROUTE_TYPE_LIVE_AUDIO);
+        return route != null && route.getDeviceType() == MediaRouter.RouteInfo.DEVICE_TYPE_BLUETOOTH;
     }
 
     private static boolean isBluetoothMedia(AudioDeviceInfo output) {
@@ -153,23 +175,23 @@ final class HeadsetLearning implements Player.Listener, SharedPreferences.OnShar
         player.addListener(this);
         preferences.registerOnSharedPreferenceChangeListener(this);
         request = background(() -> TranscriptUtils.loadForStudy(context, media, false))
-                .<String>flatMap(transcript -> {
+                .<Boolean>flatMap(transcript -> {
                     if (!stillPaused(media, pauseTrigger)) {
                         return Maybe.empty();
                     }
-                    if (TranscriptUtils.isGenerated(transcript) && !TranscriptUtils.isGeneratedComplete(transcript)
-                            && position >= TranscriptUtils.generatedCoverageMs(transcript)) {
-                        return Maybe.empty();
+                    if (StudySettings.beyondCoverage(transcript, position)) {
+                        show(R.string.study_not_ready);
+                        return Maybe.just(true);
                     }
                     Transcript cues = transcript.getCues();
-                    int index = cues.findRecentSegmentIndex(position);
+                    int index = StudySettings.recent(transcript, position);
                     if (index < 0) {
                         return Maybe.empty();
                     }
-                    String words = cues.getSegmentAt(index).getWords();
-                    return background(() -> LearningAi.explain(context, words));
+                    return background(() -> StudySettings.explain(context, media.getId(), cues, index))
+                            .flatMap(text -> stillPaused(media, pauseTrigger)
+                                    ? HeadsetSpeech.read(context, text) : Maybe.empty());
                 })
-                .<Boolean>flatMap(text -> stillPaused(media, pauseTrigger) ? HeadsetSpeech.read(context, text) : Maybe.empty())
                 .timeout(90, TimeUnit.SECONDS, AndroidSchedulers.mainThread())
                 .doFinally(this::detach)
                 .subscribe(success -> {

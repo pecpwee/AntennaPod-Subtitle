@@ -43,6 +43,8 @@ import de.danoeh.antennapod.event.PlayerStatusEvent;
 import de.danoeh.antennapod.model.feed.Feed;
 import de.danoeh.antennapod.model.feed.FeedItem;
 import de.danoeh.antennapod.model.feed.FeedMedia;
+import de.danoeh.antennapod.model.playback.MediaType;
+import de.danoeh.antennapod.ui.screen.playback.audio.StudyFragment;
 import de.danoeh.antennapod.net.download.serviceinterface.DownloadServiceInterface;
 import de.danoeh.antennapod.playback.service.PlaybackController;
 import de.danoeh.antennapod.playback.service.PlaybackServiceInterface;
@@ -270,6 +272,11 @@ public class ItemFragment extends Fragment {
                         .apply(options))
                 .apply(options)
                 .into(viewBinding.imgvCover);
+        FeedMedia media = item.getMedia();
+        boolean canStudy = media != null && media.getId() > 0 && media.getMediaType() == MediaType.AUDIO;
+        viewBinding.studyEpisode.setVisibility(canStudy ? View.VISIBLE : View.GONE);
+        viewBinding.studyEpisode.setOnClickListener(v ->
+                ((MainActivity) requireActivity()).loadChildFragment(StudyFragment.forEpisode(media.getId())));
         updateButtons();
     }
 

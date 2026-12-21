@@ -43,6 +43,10 @@ public final class LearningAiSettings {
         return context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
     }
 
+    static SharedPreferences studyPreferences(Context context) {
+        return context.getSharedPreferences(context.getPackageName() + "_preferences", Context.MODE_PRIVATE);
+    }
+
     public static synchronized LearningAiSettings load(Context context) {
         return new LearningAiSettings(preferences(context));
     }
@@ -105,8 +109,13 @@ public final class LearningAiSettings {
             if (!preferences(context).edit().clear().commit()) {
                 throw new IOException("Cannot clear learning settings");
             }
+            studyPreferences(context).edit().putBoolean("prefStudyAutoTranslate", false).apply();
+            try {
+                OfflineTranslations.clear(context);
+            } finally {
+                LearningAiCache.clear(context);
+            }
         }
-        LearningAiCache.clear(context);
     }
 
     void requireCurrent(Context context) throws IOException {

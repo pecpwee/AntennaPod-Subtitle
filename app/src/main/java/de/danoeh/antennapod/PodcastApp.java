@@ -4,6 +4,7 @@ import android.app.Application;
 import android.util.Log;
 
 import com.google.android.material.color.DynamicColors;
+import de.danoeh.antennapod.ui.screen.playback.audio.StudyLibrary;
 
 import org.greenrobot.eventbus.EventBus;
 import org.greenrobot.eventbus.EventBusException;
@@ -29,6 +30,7 @@ public class PodcastApp extends Application {
         }
 
         DynamicColors.applyToActivitiesIfAvailable(this);
+        StudyLibrary.initialize(this);
         ClientConfigurator.initialize(this);
         PreferenceUpgrader.checkUpgrades(this);
     }

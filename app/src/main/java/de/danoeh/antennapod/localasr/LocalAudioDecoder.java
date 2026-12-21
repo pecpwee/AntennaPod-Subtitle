@@ -26,6 +26,7 @@ public final class LocalAudioDecoder implements AutoCloseable {
     private final MediaExtractor extractor = new MediaExtractor();
     private final MediaFormat format;
     private final long durationMs;
+    private MediaCodec codec;
     private boolean closed;
 
     public LocalAudioDecoder(File file) throws IOException {
@@ -109,14 +110,14 @@ public final class LocalAudioDecoder implements AutoCloseable {
             if (MediaFormat.MIMETYPE_AUDIO_RAW.equals(mime)) {
                 return readRaw(window, cancelled);
             }
-            MediaCodec codec = MediaCodec.createDecoderByType(mime);
-            try {
+            if (codec == null) {
+                codec = MediaCodec.createDecoderByType(mime);
                 codec.configure(format, null, null, 0);
                 codec.start();
-                return decode(codec, window, cancelled);
-            } finally {
-                codec.release();
+            } else {
+                codec.flush();
             }
+            return decode(codec, window, cancelled);
         } catch (RuntimeException error) {
             throw new IOException(error);
         }
@@ -218,7 +219,13 @@ public final class LocalAudioDecoder implements AutoCloseable {
     public void close() {
         if (!closed) {
             closed = true;
-            extractor.release();
+            try {
+                if (codec != null) {
+                    codec.release();
+                }
+            } finally {
+                extractor.release();
+            }
         }
     }
 

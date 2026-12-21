@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import de.danoeh.antennapod.model.feed.FeedMedia;
 import de.danoeh.antennapod.net.common.AntennapodHttpClient;
 import de.danoeh.antennapod.model.feed.Transcript;
@@ -65,16 +67,20 @@ public class TranscriptUtils {
         if (Thread.currentThread().isInterrupted()) {
             throw new InterruptedIOException();
         }
+        int source = StudySettings.source(context, media.getId());
         try {
-            Transcript publisher = loadTranscript(media, forceRefresh);
+            Transcript publisher = source == StudySettings.GENERATED ? null : loadTranscript(media, forceRefresh);
             if (publisher != null && publisher.getCues().getSegmentCount() > 0) {
                 return publisher;
             }
-        } catch (SocketTimeoutException | IllegalArgumentException error) {
+        } catch (SocketTimeoutException | RuntimeException error) {
             Log.d(TAG, "Publisher transcript unavailable");
         }
         if (Thread.currentThread().isInterrupted()) {
             throw new InterruptedIOException();
+        }
+        if (source == StudySettings.PUBLISHER) {
+            return null;
         }
         GeneratedTranscriptStore.Snapshot generated = GeneratedTranscriptStore.read(context, media);
         if (Thread.currentThread().isInterrupted()) {
@@ -96,34 +102,57 @@ public class TranscriptUtils {
     }
 
     public static Transcript loadTranscript(FeedMedia media, Boolean forceRefresh) throws InterruptedIOException {
-        if (!forceRefresh && media.getTranscript() != null) {
+        if (!forceRefresh && media.getTranscript() != null && !isGenerated(media.getTranscript())) {
             return media.getTranscript();
         }
         if (!media.hasTranscript()) {
             return null;
         }
-        String transcriptType = media.getItem().getTranscriptType();
-        String transcriptUrl = media.getItem().getTranscriptUrl();
-        Transcript result = forceRefresh ? null : loadStoredTranscript(media);
-        String source = null;
-        if (result == null) {
-            source = loadTranscriptFromUrl(transcriptUrl, forceRefresh);
-            result = TranscriptParser.parse(source, transcriptType);
+        List<String> sources = sources(media);
+        if (!forceRefresh) {
+            Transcript stored = loadStoredTranscript(media);
+            if (stored != null && stored.getCues().getSegmentCount() > 0) {
+                media.setTranscript(stored);
+                return stored;
+            }
         }
-        if (result == null || media.getItem() == null || !transcriptType.equals(media.getItem().getTranscriptType())
-                || !transcriptUrl.equals(media.getItem().getTranscriptUrl())) {
-            return null;
+        for (String source : sources) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedIOException();
+            }
+            int split = source.indexOf('\t');
+            String type = source.substring(0, split);
+            String url = source.substring(split + 1);
+            try {
+                String data = loadTranscriptFromUrl(url, forceRefresh);
+                Transcript result = TranscriptParser.parse(data, type);
+                if (result == null || result.getCues().getSegmentCount() == 0) {
+                    continue;
+                }
+                if (!media.hasTranscript() || !sources.equals(sources(media))) {
+                    return null;
+                }
+                if (media.localFileAvailable() && media.fileExists()) {
+                    storeTranscript(media, data, source);
+                }
+                media.setTranscript(result);
+                return result;
+            } catch (SocketTimeoutException | RuntimeException error) {
+                Log.d(TAG, "Publisher source unavailable");
+            }
         }
-        if (source != null && media.localFileAvailable() && media.fileExists()) {
-            storeTranscript(media, source);
-        }
-        media.setTranscript(result);
-        return result;
+        return null;
     }
 
-    private static String sourceHeader(FeedMedia media) {
-        String source = media.getItem().getTranscriptType() + "\n" + media.getItem().getTranscriptUrl();
-        return SOURCE_HEADER + ByteString.encodeUtf8(source).sha256().hex() + "\n";
+    private static List<String> sources(FeedMedia media) {
+        List<String> sources = new ArrayList<>();
+        sources.add(media.getItem().getTranscriptType() + "\t" + media.getItem().getTranscriptUrl());
+        sources.addAll(media.getItem().getTranscriptAlternatives());
+        return sources;
+    }
+
+    private static String sourceHeader(String source) {
+        return SOURCE_HEADER + ByteString.encodeUtf8(source.replace('\t', '\n')).sha256().hex() + "\n";
     }
 
     static synchronized Transcript loadStoredTranscript(FeedMedia media) {
@@ -134,19 +163,27 @@ public class TranscriptUtils {
         try {
             String data = new String(file.readFully(), StandardCharsets.UTF_8);
             if (data.startsWith(SOURCE_HEADER)) {
-                String header = sourceHeader(media);
-                if (!data.startsWith(header)) {
-                    return null;
+                for (String source : sources(media)) {
+                    String header = sourceHeader(source);
+                    if (data.startsWith(header)) {
+                        return TranscriptParser.parse(data.substring(header.length()), source.substring(0, source.indexOf('\t')));
+                    }
                 }
-                data = data.substring(header.length());
+                return null;
             }
             return TranscriptParser.parse(data, media.getItem().getTranscriptType());
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             return null;
         }
     }
 
     public static synchronized void storeTranscript(FeedMedia media, String transcript) {
+        if (media.hasTranscript()) {
+            storeTranscript(media, transcript, sources(media).get(0));
+        }
+    }
+
+    private static synchronized void storeTranscript(FeedMedia media, String transcript, String source) {
         if (!media.hasTranscript() || media.getTranscriptFileUrl() == null || StringUtils.isBlank(transcript)) {
             return;
         }
@@ -154,7 +191,7 @@ public class TranscriptUtils {
         FileOutputStream ostream = null;
         try {
             ostream = file.startWrite();
-            ostream.write(sourceHeader(media).getBytes(StandardCharsets.UTF_8));
+            ostream.write(sourceHeader(source).getBytes(StandardCharsets.UTF_8));
             ostream.write(transcript.getBytes(StandardCharsets.UTF_8));
             file.finishWrite(ostream);
         } catch (IOException e) {

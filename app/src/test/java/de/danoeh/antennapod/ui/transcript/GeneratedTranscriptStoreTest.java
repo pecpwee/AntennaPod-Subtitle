@@ -15,6 +15,8 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 
 import java.io.File;
+import java.io.DataOutputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.nio.charset.StandardCharsets;
@@ -141,5 +143,68 @@ public class GeneratedTranscriptStoreTest {
         } finally {
             Thread.interrupted();
         }
+    }
+
+    @Test
+    public void replacementIsPublishedOnlyAfterItsFinalCheckpoint() throws IOException {
+        GeneratedTranscriptStore.write(context, media, fingerprint, "base",
+                Collections.singletonList(new TranscriptSegment(0, 800, "Old.", null)), 3000, true);
+        long epoch = GeneratedTranscriptStore.epoch(context, media.getId());
+        String oldRevision = GeneratedTranscriptStore.revision(context, media.getId());
+        GeneratedTranscriptStore.appendCheckpoint(context, media, epoch, "replacement", fingerprint,
+                "base", Collections.singletonList(new TranscriptSegment(0, 900, "New.", null)), 1000, false);
+        assertEquals("Old.", GeneratedTranscriptStore.read(context, media).transcript.getSegmentAt(0).getWords());
+        assertEquals(oldRevision, GeneratedTranscriptStore.revision(context, media.getId()));
+        assertThrows(IOException.class, () -> GeneratedTranscriptStore.appendCheckpoint(context, media, epoch,
+                "replacement", fingerprint, "base",
+                Collections.singletonList(new TranscriptSegment(900, 2500, "Too long.", null)), 2000, true));
+        assertEquals(1000L, GeneratedTranscriptStore.readCheckpoint(context, media, "replacement").coveredMs);
+        GeneratedTranscriptStore.appendCheckpoint(context, media, epoch, "replacement", fingerprint, "base",
+                Collections.singletonList(new TranscriptSegment(1000, 1800, "Another.", null)), 3000, true);
+        assertEquals("New.", GeneratedTranscriptStore.read(context, media).transcript.getSegmentAt(0).getWords());
+        assertFalse(oldRevision.equals(GeneratedTranscriptStore.revision(context, media.getId())));
+        assertNull(GeneratedTranscriptStore.readCheckpoint(context, media, "replacement"));
+    }
+
+    @Test
+    public void deletionInvalidatesPreviouslyQueuedWrites() throws IOException {
+        long epoch = GeneratedTranscriptStore.epoch(context, media.getId());
+        TranscriptSegment line = new TranscriptSegment(0, 800, "Hello.", null);
+        GeneratedTranscriptStore.appendCheckpoint(context, media, epoch, "", fingerprint, "base",
+                Collections.singletonList(line), 1000, false);
+        assertTrue(GeneratedTranscriptStore.storedMediaIds(context).contains(media.getId()));
+        assertTrue(GeneratedTranscriptStore.delete(context, media.getId()));
+        assertFalse(GeneratedTranscriptStore.has(context, media));
+        assertFalse(GeneratedTranscriptStore.storedMediaIds(context).contains(media.getId()));
+        assertEquals("", GeneratedTranscriptStore.revision(context, media.getId()));
+        assertThrows(InterruptedIOException.class, () -> GeneratedTranscriptStore.appendCheckpoint(context, media,
+                epoch, "", fingerprint, "base", Collections.singletonList(line), 1000, false));
+    }
+
+    @Test
+    public void legacyCheckpointMigratesWhenAdditionalCuesAreSaved() throws IOException {
+        File directory = new File(context.getNoBackupFilesDir(), "generated-transcripts");
+        assertTrue(directory.exists() || directory.mkdirs());
+        File old = new File(directory, media.getId() + ".asr");
+        try (DataOutputStream output = new DataOutputStream(new FileOutputStream(old))) {
+            output.writeUTF("AntennaPod-ASR/1");
+            output.writeUTF(fingerprint);
+            output.writeUTF("base");
+            output.writeLong(1000);
+            output.writeBoolean(false);
+            output.writeInt(1);
+            output.writeLong(100);
+            output.writeLong(800);
+            output.writeUTF("Before.");
+            output.writeUTF("");
+        }
+        assertEquals(1, GeneratedTranscriptStore.read(context, media).transcript.getSegmentCount());
+        GeneratedTranscriptStore.append(context, media, fingerprint, "base",
+                Collections.singletonList(new TranscriptSegment(1300, 1800, "After.", null)), 2000, true);
+        assertFalse(old.exists());
+        Transcript result = GeneratedTranscriptStore.read(context, media).transcript;
+        assertEquals(2, result.getSegmentCount());
+        assertEquals("Before.", result.getSegmentAt(0).getWords());
+        assertEquals("After.", result.getSegmentAt(1).getWords());
     }
 }

@@ -203,7 +203,10 @@ public class FeedItemlistFragment extends Fragment implements AdapterView.OnItem
             Completable.fromAction(() -> handleActionForAllSelectedItems(handler))
                     .subscribeOn(Schedulers.computation())
                     .observeOn(AndroidSchedulers.mainThread())
-                    .subscribe(() -> adapter.endSelectMode(),
+                    .subscribe(() -> {
+                        handler.finishStudySelection();
+                        adapter.endSelectMode();
+                    },
                             error -> Log.e(TAG, Log.getStackTraceString(error)));
             return true;
         });

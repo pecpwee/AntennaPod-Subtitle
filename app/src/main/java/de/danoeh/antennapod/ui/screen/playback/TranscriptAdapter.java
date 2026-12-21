@@ -16,6 +16,7 @@ import de.danoeh.antennapod.model.feed.Transcript;
 import de.danoeh.antennapod.model.feed.TranscriptSegment;
 import de.danoeh.antennapod.ui.common.Converter;
 import de.danoeh.antennapod.ui.transcript.TranscriptViewholder;
+import de.danoeh.antennapod.ui.transcript.StudySettings;
 import java.util.HashSet;
 import java.util.Set;
 import org.apache.commons.lang3.ObjectUtils;
@@ -28,6 +29,7 @@ public class TranscriptAdapter extends RecyclerView.Adapter<TranscriptViewholder
     private final SegmentClickListener segmentClickListener;
     private final Context context;
     private FeedMedia media;
+    private long offset;
     private int prevHighlightPosition = -1;
     private int highlightPosition = -1;
     private boolean inMultiselectMode = false;
@@ -49,6 +51,9 @@ public class TranscriptAdapter extends RecyclerView.Adapter<TranscriptViewholder
             return;
         }
         this.media = media;
+        offset = StudySettings.offset(context, media.getId());
+        prevHighlightPosition = -1;
+        highlightPosition = -1;
         notifyDataSetChanged();
     }
 
@@ -87,7 +92,7 @@ public class TranscriptAdapter extends RecyclerView.Adapter<TranscriptViewholder
             return true;
         });
 
-        String timecode = Converter.getDurationStringLong((int) seg.getStartTime());
+        String timecode = Converter.getDurationStringLong((int) Math.max(0, seg.getStartTime() + offset));
         if (!StringUtil.isBlank(seg.getSpeaker())) {
             if (position > 0 && media.getTranscript()
                     .getSegmentAt(position - 1).getSpeaker().equals(seg.getSpeaker())) {
@@ -135,17 +140,20 @@ public class TranscriptAdapter extends RecyclerView.Adapter<TranscriptViewholder
         if (media == null || media.getTranscript() == null) {
             return;
         }
-        int index = media.getTranscript().findSegmentIndexBefore(event.getPosition());
-        if (index < 0 || index > media.getTranscript().getSegmentCount()) {
-            return;
-        }
+        long time = event.getPosition() - offset;
+        int index = StudySettings.beyondCoverage(media.getTranscript(), time) ? -1
+                : media.getTranscript().findActiveSegmentIndex(time);
         if (prevHighlightPosition != highlightPosition) {
             prevHighlightPosition = highlightPosition;
         }
         if (index != highlightPosition) {
             highlightPosition = index;
-            notifyItemChanged(prevHighlightPosition);
-            notifyItemChanged(highlightPosition);
+            if (prevHighlightPosition >= 0) {
+                notifyItemChanged(prevHighlightPosition);
+            }
+            if (highlightPosition >= 0) {
+                notifyItemChanged(highlightPosition);
+            }
         }
     }
 

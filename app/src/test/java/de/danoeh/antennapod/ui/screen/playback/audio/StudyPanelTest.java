@@ -1,14 +1,18 @@
 package de.danoeh.antennapod.ui.screen.playback.audio;
 
 import android.app.Dialog;
+import android.content.Context;
+import android.net.Uri;
 import android.view.View;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.preference.PreferenceManager;
 import androidx.work.Configuration;
 import androidx.work.WorkManager;
 import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.databinding.CoverFragmentBinding;
 import de.danoeh.antennapod.databinding.StudyLineBinding;
 import de.danoeh.antennapod.databinding.StudyPanelBinding;
+import de.danoeh.antennapod.event.StudyMediaEvent;
 import de.danoeh.antennapod.model.feed.Feed;
 import de.danoeh.antennapod.model.feed.FeedItem;
 import de.danoeh.antennapod.model.feed.FeedMedia;
@@ -16,6 +20,7 @@ import de.danoeh.antennapod.model.feed.Transcript;
 import de.danoeh.antennapod.model.feed.TranscriptSegment;
 import de.danoeh.antennapod.storage.preferences.PlaybackPreferences;
 import de.danoeh.antennapod.ui.transcript.GeneratedTranscriptStore;
+import de.danoeh.antennapod.ui.transcript.StudySettings;
 import io.reactivex.rxjava3.android.plugins.RxAndroidPlugins;
 import io.reactivex.rxjava3.plugins.RxJavaPlugins;
 import io.reactivex.rxjava3.schedulers.TestScheduler;
@@ -105,6 +110,39 @@ public class StudyPanelTest {
     }
 
     @Test
+    public void offsetRebindsSameEpisodeAndChangesHighlightTiming() {
+        FeedMedia local = episode(1, "text/vtt");
+        panel.bind(local, null);
+        scheduler.triggerActions();
+        panel.setPosition(1200);
+        assertTrue(binding.explain.isEnabled());
+        StudySettings.setOffset(activity.get(), local.getId(), 800);
+        panel.bind(local, null);
+        scheduler.triggerActions();
+        panel.setPosition(1200);
+        assertFalse(binding.explain.isEnabled());
+        panel.setPosition(1800);
+        assertTrue(binding.explain.isEnabled());
+    }
+
+    @Test
+    public void explicitGeneratedTrackAndPublisherAreBothReachable() throws IOException {
+        FeedMedia local = downloaded(8, "text/vtt");
+        String hash = GeneratedTranscriptStore.fingerprint(activity.get(), local);
+        GeneratedTranscriptStore.write(activity.get(), local, hash, "base",
+                Collections.singletonList(new TranscriptSegment(0, 1000, "Local", null)), 1200, true);
+        StudySettings.select(activity.get(), 8, StudySettings.GENERATED);
+        panel.bind(local, null);
+        scheduler.triggerActions();
+        assertEquals(1, binding.lines.getAdapter().getItemCount());
+        binding.cover.performClick();
+        binding.showCaptions.performClick();
+        scheduler.triggerActions();
+        assertEquals(2, binding.lines.getAdapter().getItemCount());
+        assertEquals(StudySettings.PUBLISHER, StudySettings.source(activity.get(), 8));
+    }
+
+    @Test
     public void switchingToPlainOrMissingTranscriptDisposesPendingLoad() {
         panel.bind(episode(1, "text/vtt"), null);
         assertEquals(View.VISIBLE, binding.loading.getVisibility());
@@ -147,7 +185,11 @@ public class StudyPanelTest {
         assertEquals(activity.get().getString(R.string.study_resume), binding.generationAction.getText());
         assertEquals(1, binding.lines.getAdapter().getItemCount());
         assertNull(local.getTranscript());
+        panel.setPosition(1200);
+        assertFalse(binding.explain.isEnabled());
+        assertEquals(View.VISIBLE, binding.coverage.getVisibility());
         panel.setPosition(300);
+        assertEquals(View.GONE, binding.coverage.getVisibility());
         assertTrue(binding.explain.isEnabled());
         binding.cover.performClick();
         assertEquals(View.VISIBLE, binding.showCaptions.getVisibility());
@@ -163,6 +205,61 @@ public class StudyPanelTest {
         assertEquals(View.GONE, binding.generationAction.getVisibility());
         assertEquals(activity.get().getString(R.string.study_generated), binding.generationStatus.getText());
         assertNull(local.getTranscript());
+    }
+
+    @Test
+    public void keepingSubtitlesDuringFileRemovalDoesNotKeepThemAfterEpisodeDeletion() throws IOException {
+        FeedMedia local = downloaded(9, null);
+        Context context = activity.get();
+        StudyLibrary library = new StudyLibrary(context);
+        GeneratedTranscriptStore.write(context, local, GeneratedTranscriptStore.fingerprint(context, local), "base",
+                Collections.singletonList(new TranscriptSegment(0, 1000, "One", null)), 1200, true);
+        StudySettings.setOffset(context, 9, 800);
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean("prefStudyKeep", true).apply();
+        library.onStudyMedia(new StudyMediaEvent(local, StudyMediaEvent.Action.FILE_REMOVED));
+        assertTrue(GeneratedTranscriptStore.hasCheckpoint(context, 9));
+        assertEquals(800, StudySettings.offset(context, 9));
+        library.onStudyMedia(new StudyMediaEvent(local, StudyMediaEvent.Action.EPISODE_REMOVED));
+        assertFalse(GeneratedTranscriptStore.hasCheckpoint(context, 9));
+        assertEquals(0, StudySettings.offset(context, 9));
+    }
+
+    @Test
+    public void defaultDownloadIsLocalOnlyAndRemovingFileDiscardsPartialTrack() throws IOException {
+        FeedMedia local = downloaded(12, null);
+        Context context = activity.get();
+        StudyLibrary library = new StudyLibrary(context);
+        library.onStudyMedia(new StudyMediaEvent(local, StudyMediaEvent.Action.DOWNLOADED));
+        assertFalse(PreferenceManager.getDefaultSharedPreferences(context).contains("prefStudyGenerationTask.12"));
+        assertFalse(PreferenceManager.getDefaultSharedPreferences(context).contains("prefStudyTranslationTask.12"));
+        GeneratedTranscriptStore.write(context, local, GeneratedTranscriptStore.fingerprint(context, local), "base",
+                Collections.singletonList(new TranscriptSegment(0, 1000, "One", null)), 1200, false);
+        library.onStudyMedia(new StudyMediaEvent(local, StudyMediaEvent.Action.FILE_REMOVED));
+        assertFalse(GeneratedTranscriptStore.hasCheckpoint(context, 12));
+    }
+
+    @Test
+    public void bilingualChoiceSurvivesReopeningOnlyForSameEpisodeAndProvider() {
+        Context context = activity.get();
+        var settings = context.getSharedPreferences("subtitle_ai", Context.MODE_PRIVATE);
+        settings.edit().putString("base", "https://example.org/v1").putString("model", "test")
+                .putString("key", "placeholder").putString("revision", "original").apply();
+        StudySettings.setBilingual(context, 1, true);
+        panel.bind(episode(1, "text/vtt"), null);
+        scheduler.triggerActions();
+        assertTrue(binding.bilingual.isChecked());
+        panel.stop();
+        panel.bind(episode(2, "text/vtt"), null);
+        scheduler.triggerActions();
+        assertFalse(binding.bilingual.isChecked());
+        panel.bind(episode(1, "text/vtt"), null);
+        scheduler.triggerActions();
+        assertTrue(binding.bilingual.isChecked());
+        panel.clear();
+        settings.edit().putString("revision", "replacement").apply();
+        panel.bind(episode(1, "text/vtt"), null);
+        scheduler.triggerActions();
+        assertFalse(binding.bilingual.isChecked());
     }
 
     @Test
@@ -190,7 +287,7 @@ public class StudyPanelTest {
         FeedMedia local = episode(id, type);
         File audio = File.createTempFile("asr", ".mp3", activity.get().getCacheDir());
         Files.write(audio.toPath(), new byte[]{1, 2, 3});
-        local.setLocalFileUrl(audio.getAbsolutePath());
+        local.setLocalFileUrl(Uri.fromFile(audio).toString());
         local.setDownloaded(true, 12345);
         return local;
     }

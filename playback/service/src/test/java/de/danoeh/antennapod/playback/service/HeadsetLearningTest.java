@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.media.MediaRouter;
 import android.os.Looper;
 import android.os.Process;
 import android.view.KeyEvent;
@@ -20,6 +21,7 @@ import de.danoeh.antennapod.model.feed.TranscriptSegment;
 import de.danoeh.antennapod.net.common.learning.LearningAi;
 import de.danoeh.antennapod.ui.appstartintent.MediaButtonStarter;
 import de.danoeh.antennapod.ui.transcript.GeneratedTranscriptStore;
+import de.danoeh.antennapod.ui.transcript.StudySettings;
 import io.reactivex.rxjava3.core.Maybe;
 import io.reactivex.rxjava3.plugins.RxJavaPlugins;
 import io.reactivex.rxjava3.schedulers.Schedulers;
@@ -86,7 +88,7 @@ public class HeadsetLearningTest {
         RxJavaPlugins.setIoSchedulerHandler(scheduler -> Schedulers.trampoline());
         ai = mockStatic(LearningAi.class);
         ai.when(() -> LearningAi.isConfigured(context)).thenReturn(true);
-        ai.when(() -> LearningAi.explain(context, "Second")).thenReturn("Explanation");
+        ai.when(() -> LearningAi.explain(context, 7, "Second", Collections.emptyList(), Collections.emptyList())).thenReturn("Explanation");
         speech = mockStatic(HeadsetSpeech.class);
         speech.when(() -> HeadsetSpeech.read(context, "Explanation")).thenReturn(Maybe.just(true));
         learning = new HeadsetLearning(context, player, audio);
@@ -106,7 +108,7 @@ public class HeadsetLearningTest {
         assertTrue(previous());
         verify(player).pause();
         shadowOf(Looper.getMainLooper()).idle();
-        ai.verify(() -> LearningAi.explain(context, "Second"));
+        ai.verify(() -> LearningAi.explain(context, 7, "Second", Collections.emptyList(), Collections.emptyList()));
         speech.verify(() -> HeadsetSpeech.read(context, "Explanation"));
         verify(player).removeListener(learning);
         verify(player, never()).play();
@@ -145,7 +147,7 @@ public class HeadsetLearningTest {
         assertFalse(learning.onMediaButton(caller, button(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE), media));
         shadowOf(Looper.getMainLooper()).idle();
         verify(player).pause();
-        ai.verify(() -> LearningAi.explain(context, "Second"));
+        ai.verify(() -> LearningAi.explain(context, 7, "Second", Collections.emptyList(), Collections.emptyList()));
         speech.verify(() -> HeadsetSpeech.read(context, "Explanation"));
         verify(player, never()).play();
     }
@@ -186,6 +188,78 @@ public class HeadsetLearningTest {
         assertTrue(stopped.get());
     }
 
+    @Test
+    public void trustedRemoteTransportRespectsDelayAndDoesNotInterceptAppOrUntrustedControls() {
+        StudySettings.setOffset(context, 7, 1600);
+        assertFalse(learning.onTransport(caller, KeyEvent.KEYCODE_MEDIA_PREVIOUS, media));
+        when(caller.isTrusted()).thenReturn(true);
+        when(caller.getUid()).thenReturn(Process.myUid());
+        assertFalse(learning.onTransport(caller, KeyEvent.KEYCODE_MEDIA_PREVIOUS, media));
+        when(caller.getUid()).thenReturn(Process.SYSTEM_UID);
+        ai.when(() -> LearningAi.explain(context, 7, "First", Collections.emptyList(), Collections.emptyList()))
+                .thenReturn("Explanation");
+        assertTrue(learning.onTransport(caller, KeyEvent.KEYCODE_MEDIA_PREVIOUS, media));
+        shadowOf(Looper.getMainLooper()).idle();
+        ai.verify(() -> LearningAi.explain(context, 7, "First", Collections.emptyList(), Collections.emptyList()));
+        speech.verify(() -> HeadsetSpeech.read(context, "Explanation"));
+    }
+
+    @Test
+    public void legacyRouteRequiresBluetoothToBeSelectedForAudio() {
+        MediaRouter router = mock(MediaRouter.class);
+        MediaRouter.RouteInfo route = mock(MediaRouter.RouteInfo.class);
+        assertFalse(HeadsetLearning.selectedBluetoothRoute(router));
+        when(router.getSelectedRoute(MediaRouter.ROUTE_TYPE_LIVE_AUDIO)).thenReturn(route);
+        when(route.getDeviceType()).thenReturn(MediaRouter.RouteInfo.DEVICE_TYPE_SPEAKER);
+        assertFalse(HeadsetLearning.selectedBluetoothRoute(router));
+        when(route.getDeviceType()).thenReturn(MediaRouter.RouteInfo.DEVICE_TYPE_BLUETOOTH);
+        assertTrue(HeadsetLearning.selectedBluetoothRoute(router));
+    }
+
+    @Test
+    public void contextOptionUsesOriginalLinesAroundTheCurrentCue() {
+        ai.when(() -> LearningAi.contextEnabled(context)).thenReturn(true);
+        ai.when(() -> LearningAi.explain(context, 7, "Second", Collections.singletonList("First"),
+                Collections.emptyList())).thenReturn("Explanation");
+        assertTrue(previous());
+        shadowOf(Looper.getMainLooper()).idle();
+        ai.verify(() -> LearningAi.explain(context, 7, "Second", Collections.singletonList("First"),
+                Collections.emptyList()));
+        speech.verify(() -> HeadsetSpeech.read(context, "Explanation"));
+    }
+
+    @Test
+    public void onlyBluetoothDirectPauseTriggersLearning() {
+        selectBluetoothPause();
+        when(caller.isTrusted()).thenReturn(true);
+        assertFalse(learning.onTransport(caller, KeyEvent.KEYCODE_MEDIA_PAUSE, media));
+        when(caller.getPackageName()).thenReturn("com.android.bluetooth");
+        assertTrue(learning.onTransport(caller, KeyEvent.KEYCODE_MEDIA_PAUSE, media));
+        shadowOf(Looper.getMainLooper()).idle();
+        verify(player).pause();
+    }
+
+    @Test
+    public void completedDownloadAddsLocalSubtitlesWithoutReplacingStreamingPosition() throws IOException {
+        media.setTranscript(null);
+        media.setPosition(3200);
+        FeedMedia downloaded = new FeedMedia(new FeedItem(), media.getDownloadUrl(), 3, "audio/mpeg");
+        downloaded.setId(7);
+        File audioFile = new File(context.getCacheDir(), "downloaded.mp3");
+        Files.write(audioFile.toPath(), new byte[]{3, 5, 8});
+        downloaded.setLocalFileUrl(audioFile.getAbsolutePath());
+        downloaded.setDownloaded(true, 5000);
+        GeneratedTranscriptStore.write(context, downloaded, GeneratedTranscriptStore.fingerprint(context, downloaded),
+                "base", Collections.singletonList(new TranscriptSegment(2100, 3500, "Second", null)), 4000, true);
+        assertFalse(previous());
+        Media3PlaybackService.updateStudyMedia(media, downloaded);
+        assertEquals(3200, media.getPosition());
+        assertEquals(5000, media.getDownloadDate());
+        assertTrue(previous());
+        shadowOf(Looper.getMainLooper()).idle();
+        speech.verify(() -> HeadsetSpeech.read(context, "Explanation"));
+    }
+
     private void selectBluetoothPause() {
         prefs.edit().putString(TRIGGER, "pause").apply();
         AudioDeviceInfo headphones = mock(AudioDeviceInfo.class);
@@ -220,13 +294,15 @@ public class HeadsetLearningTest {
         GeneratedTranscriptStore.write(context, media, fingerprint, "base",
                 Collections.singletonList(new TranscriptSegment(2100, 3000, "Second", null)), 3100, false);
         selectBluetoothPause();
+        when(player.getCurrentPosition()).thenReturn(3100L);
         assertTrue(learning.onMediaButton(caller, button(KeyEvent.KEYCODE_MEDIA_PAUSE), media));
         shadowOf(Looper.getMainLooper()).idle();
-        ai.verify(() -> LearningAi.explain(context, "Second"), never());
+        assertEquals(context.getString(R.string.study_not_ready), ShadowToast.getTextOfLatestToast());
+        ai.verify(() -> LearningAi.explain(context, 7, "Second", Collections.emptyList(), Collections.emptyList()), never());
         when(player.getCurrentPosition()).thenReturn(2900L);
         assertTrue(learning.onMediaButton(caller, button(KeyEvent.KEYCODE_MEDIA_PAUSE), media));
         shadowOf(Looper.getMainLooper()).idle();
-        ai.verify(() -> LearningAi.explain(context, "Second"));
+        ai.verify(() -> LearningAi.explain(context, 7, "Second", Collections.emptyList(), Collections.emptyList()));
         speech.verify(() -> HeadsetSpeech.read(context, "Explanation"));
         assertFalse(media.hasTranscript());
         assertNull(media.getTranscript());
@@ -239,8 +315,8 @@ public class HeadsetLearningTest {
         shadowOf(Looper.getMainLooper()).idle();
         assertTrue(previous());
         shadowOf(Looper.getMainLooper()).idle();
-        ai.verify(() -> LearningAi.explain(context, "Second"), never());
-        ai.verify(() -> LearningAi.explain(context, "First"), never());
+        ai.verify(() -> LearningAi.explain(context, 7, "Second", Collections.emptyList(), Collections.emptyList()), never());
+        ai.verify(() -> LearningAi.explain(context, 7, "First", Collections.emptyList(), Collections.emptyList()), never());
         speech.verifyNoInteractions();
         assertEquals(context.getString(R.string.learning_headset_no_cue), ShadowToast.getTextOfLatestToast());
     }
@@ -256,7 +332,7 @@ public class HeadsetLearningTest {
         learning.onEvents(player, mock(Player.Events.class));
         tasks.triggerActions();
         shadowOf(Looper.getMainLooper()).idle();
-        ai.verify(() -> LearningAi.explain(context, "Second"), never());
+        ai.verify(() -> LearningAi.explain(context, 7, "Second", Collections.emptyList(), Collections.emptyList()), never());
         speech.verifyNoInteractions();
     }
 
@@ -279,7 +355,7 @@ public class HeadsetLearningTest {
 
     @Test
     public void errorsAreVisibleAndNeverRestartPlayback() {
-        ai.when(() -> LearningAi.explain(context, "Second")).thenThrow(new IOException()).thenReturn("Explanation");
+        ai.when(() -> LearningAi.explain(context, 7, "Second", Collections.emptyList(), Collections.emptyList())).thenThrow(new IOException()).thenReturn("Explanation");
         speech.when(() -> HeadsetSpeech.read(context, "Explanation")).thenReturn(Maybe.just(false));
         assertTrue(previous());
         shadowOf(Looper.getMainLooper()).idle();

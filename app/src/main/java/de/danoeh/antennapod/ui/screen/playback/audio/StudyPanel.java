@@ -21,7 +21,10 @@ import de.danoeh.antennapod.playback.service.PlaybackServiceStarter;
 import de.danoeh.antennapod.storage.preferences.PlaybackPreferences;
 import de.danoeh.antennapod.ui.common.IntentUtils;
 import de.danoeh.antennapod.ui.preferences.LearningAiDialog;
+import de.danoeh.antennapod.ui.transcript.GeneratedTranscriptStore;
 import de.danoeh.antennapod.ui.transcript.TranscriptUtils;
+import de.danoeh.antennapod.ui.transcript.StudySettings;
+import de.danoeh.antennapod.ui.common.Converter;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Maybe;
 import io.reactivex.rxjava3.core.Single;
@@ -33,6 +36,9 @@ final class StudyPanel {
     private final Context context;
     private final LinearLayoutManager layout;
     private final SubtitleGeneration generation;
+    private final StudyPractice practice;
+    private int source;
+    private long offset;
     private final Runnable clock = this::readClock;
     private FeedMedia media;
     private MediaController controller;
@@ -52,6 +58,7 @@ final class StudyPanel {
     StudyPanel(StudyPanelBinding binding) {
         this.binding = binding;
         generation = new SubtitleGeneration(binding, this);
+        practice = new StudyPractice(binding);
         context = binding.getRoot().getContext();
         layout = new LinearLayoutManager(context);
         binding.lines.setLayoutManager(layout);
@@ -83,18 +90,40 @@ final class StudyPanel {
             }
         });
         binding.bilingual.setOnClickListener(v -> {
+            if (!isCurrent()) {
+                return;
+            }
             boolean requested = binding.bilingual.isChecked();
+            StudySettings.setBilingual(context, media.getId(), false);
             stopTranslating();
             if (requested) {
                 withAi(() -> {
+                    StudySettings.setBilingual(context, media.getId(), true);
                     binding.bilingual.setChecked(true);
                     translateVisible();
                 });
             }
         });
+        binding.practice.setOnClickListener(v -> {
+            if (isCurrent() && cues != null) {
+                int index = selectedLine();
+                if (index >= 0) {
+                    practice.show(index);
+                }
+            }
+        });
+        binding.save.setOnClickListener(v -> saveSentence(selectedLine()));
         binding.settings.setOnClickListener(v -> {
-            stopTranslating();
-            LearningAiDialog.show(context);
+            if (isCurrent()) {
+                FeedMedia episode = media;
+                int index = selectedLine();
+                Runnable save = index < 0 ? null : () -> {
+                    if (episode == media) {
+                        saveSentence(index);
+                    }
+                };
+                StudyLibrary.show(context, episode, save, () -> refresh(episode));
+            }
         });
         binding.translationError.setOnClickListener(v -> withAi(() -> {
             binding.translationError.setVisibility(View.GONE);
@@ -110,13 +139,44 @@ final class StudyPanel {
         });
     }
 
+    private void saveSentence(int index) {
+        if (isCurrent() && adapter != null && index >= 0 && index < adapter.getItemCount()) {
+            StudyNotebook.save(context, media, cues.getSegmentAt(index), offset, adapter.translationAt(index), null);
+        }
+    }
+
+    private int selectedLine() {
+        if (cues == null) {
+            return -1;
+        }
+        if (following && StudySettings.beyondCoverage(cues, position - offset)) {
+            return -1;
+        }
+        int visible = layout.findFirstVisibleItemPosition();
+        return !following && visible >= 0 ? visible : recent >= 0 ? recent : anchor;
+    }
+
+    private void refresh(FeedMedia episode) {
+        if (isCurrent() && media == episode) {
+            MediaController player = controller;
+            long time = position;
+            clear();
+            bind(episode, player);
+            setPosition(time);
+        }
+    }
+
     void bind(FeedMedia next, MediaController player) {
         if (next == null || next.getItem() == null
                 || next.getId() != PlaybackPreferences.getCurrentlyPlayingFeedMediaId()) {
             clear();
             return;
         }
-        if (media == null || media.getId() != next.getId()
+        int selected = StudySettings.source(context, next.getId());
+        long delay = StudySettings.offset(context, next.getId());
+        if (media == null || media.getId() != next.getId() || selected != source || delay != offset
+                || (generated && !GeneratedTranscriptStore.has(context, next))
+                || !media.getItem().getTranscriptAlternatives().equals(next.getItem().getTranscriptAlternatives())
                 || media.getDownloadDate() != next.getDownloadDate()
                 || !TextUtils.equals(media.getLocalFileUrl(), next.getLocalFileUrl())
                 || !TextUtils.equals(media.getItem().getTranscriptUrl(), next.getItem().getTranscriptUrl())
@@ -124,7 +184,9 @@ final class StudyPanel {
             clear();
             media = next;
             position = media.getPosition();
-            cover = !media.hasTranscript();
+            source = selected;
+            offset = delay;
+            cover = source == StudySettings.GENERATED || !media.hasTranscript();
         }
         controller = player;
         showPanel();
@@ -136,7 +198,8 @@ final class StudyPanel {
         binding.showCaptions.setVisibility(cover && hasPublisher ? View.VISIBLE : View.GONE);
         binding.showGenerated.setVisibility(cover && generated ? View.VISIBLE : View.GONE);
         binding.lesson.setVisibility(cover ? View.GONE : View.VISIBLE);
-        if (!media.hasTranscript() || (loadFailed && (cover || generated))) {
+        if (!media.hasTranscript() || source == StudySettings.GENERATED
+                || (source == StudySettings.AUTO && loadFailed && (cover || generated))) {
             generation.bind(media, cover);
         } else {
             generation.stop();
@@ -154,6 +217,7 @@ final class StudyPanel {
         if (cues == null && loading == null) {
             load();
         } else if (cues != null) {
+            prepareStudy();
             readClock();
             setPosition(position);
         }
@@ -174,6 +238,10 @@ final class StudyPanel {
             }
             return;
         }
+        if (source == StudySettings.GENERATED) {
+            source = StudySettings.PUBLISHER;
+            StudySettings.select(context, media.getId(), source);
+        }
         keepCover = false;
         cover = false;
         if (generated) {
@@ -188,6 +256,8 @@ final class StudyPanel {
         FeedMedia episode = media;
         boolean refresh = loadFailed;
         binding.loading.setVisibility(View.VISIBLE);
+        binding.practice.setEnabled(false);
+        binding.save.setEnabled(false);
         binding.explain.setEnabled(false);
         binding.bilingual.setEnabled(false);
         loading = Maybe.fromCallable(() -> TranscriptUtils.loadTranscript(episode, refresh))
@@ -219,7 +289,9 @@ final class StudyPanel {
         }
         if (generated && adapter.appendCues(transcript)) {
             cues = transcript;
+            practice.bind(media, controller, cues, offset);
             setPosition(position);
+            translateVisible();
             return;
         }
         resetCues();
@@ -231,12 +303,26 @@ final class StudyPanel {
 
     private void displayCues(Transcript transcript) {
         cues = transcript.getCues();
-        adapter = new StudyLineAdapter(cues, this, LearningAi::translate);
+        adapter = new StudyLineAdapter(cues, this, media.getId());
+        adapter.setOffset(offset);
         binding.lines.setAdapter(adapter);
-        binding.bilingual.setEnabled(true);
+        prepareStudy();
         readClock();
         setPosition(position);
         followAudio();
+    }
+
+    private void prepareStudy() {
+        practice.bind(media, controller, cues, offset);
+        binding.practice.setEnabled(true);
+        binding.bilingual.setEnabled(true);
+        if (binding.bilingual.isChecked() && !StudySettings.bilingual(context, media.getId())) {
+            stopTranslating();
+        }
+        if (!cover && !binding.bilingual.isChecked() && StudySettings.bilingual(context, media.getId())) {
+            binding.bilingual.setChecked(true);
+            translateVisible();
+        }
     }
 
     private boolean isCurrent() {
@@ -264,24 +350,43 @@ final class StudyPanel {
         if (cover || cues == null || !isCurrent()) {
             return;
         }
-        int active = cues.findActiveSegmentIndex(position);
-        int latest = active < 0 ? cues.findRecentSegmentIndex(position) : active;
+        practice.position(position);
+        long adjusted = position - offset;
+        boolean waiting = StudySettings.beyondCoverage(cues, adjusted);
+        binding.practice.setEnabled(!waiting || !following);
+        if (waiting && binding.coverage.getVisibility() != View.VISIBLE) {
+            binding.coverage.setVisibility(View.VISIBLE);
+        } else if (!waiting) {
+            binding.coverage.setVisibility(View.GONE);
+        }
+        if (waiting) {
+            String timecode = Converter.getDurationStringLong((int) TranscriptUtils.generatedCoverageMs(cues));
+            String hint = context.getString(R.string.study_coverage, timecode);
+            if (!TextUtils.equals(binding.coverage.getText(), hint)) {
+                binding.coverage.setText(hint);
+            }
+        }
+        int active = waiting ? -1 : cues.findActiveSegmentIndex(adjusted);
+        int latest = active < 0 ? StudySettings.recent(cues, adjusted) : active;
         if (latest != recent) {
             recent = latest;
             binding.explain.setEnabled(!following || recent >= 0);
         }
         adapter.highlight(active);
-        int line = active >= 0 ? active : cues.findSegmentIndexBefore(position);
+        int line = active >= 0 ? active : cues.findSegmentIndexBefore(adjusted);
         if (anchor != line) {
             anchor = line;
             followAudio();
         }
+        binding.save.setEnabled(selectedLine() >= 0);
     }
 
     private void setFollowing(boolean enabled) {
         following = enabled;
+        binding.save.setEnabled(selectedLine() >= 0);
         binding.explain.setText(enabled ? R.string.study_explain : R.string.transcript_follow_audio_label);
         binding.explain.setEnabled(!enabled || recent >= 0);
+        binding.practice.setEnabled(cues != null && (!enabled || !StudySettings.beyondCoverage(cues, position - offset)));
     }
 
     private void followAudio() {
@@ -317,9 +422,12 @@ final class StudyPanel {
     void playFrom(TranscriptSegment cue) {
         if (isCurrent()) {
             setFollowing(true);
-            setPosition(cue.getStartTime());
+            practice.stop();
+            practice.bind(media, controller, cues, offset);
+            long start = Math.max(0, cue.getStartTime() + offset);
+            setPosition(start);
             followAudio();
-            new PlaybackServiceStarter(context, media).withStartPosition(cue.getStartTime()).start();
+            new PlaybackServiceStarter(context, media).withStartPosition(start).start();
         }
     }
 
@@ -343,6 +451,8 @@ final class StudyPanel {
         if (!isCurrent() || cover) {
             return;
         }
+        practice.stop();
+        practice.bind(media, controller, cues, offset);
         FeedMedia episode = media;
         PlaybackController.bindToMedia3Service(context, player -> {
             if (episode == media && isCurrent() && player.getCurrentMediaItem() != null
@@ -353,24 +463,52 @@ final class StudyPanel {
         withAi(() -> showExplanation(cue));
     }
 
+    private static int indexOf(Transcript lines, TranscriptSegment cue) {
+        for (int i = lines.findSegmentIndexBefore(cue.getStartTime()); i >= 0; i--) {
+            if (lines.getSegmentAt(i) == cue) {
+                return i;
+            }
+            if (lines.getSegmentAt(i).getStartTime() < cue.getStartTime()) {
+                break;
+            }
+        }
+        return -1;
+    }
+
     private void showExplanation(TranscriptSegment cue) {
         if (explanation != null) {
             explanation.dismiss();
         }
         String text = cue.getWords() + "\n\n";
+        FeedMedia episode = media;
+        Transcript lines = cues;
+        int index = indexOf(lines, cue);
+        if (index < 0) {
+            return;
+        }
+        String translation = adapter.translationAt(index);
+        String[] savedAnswer = {null};
         AlertDialog dialog = new MaterialAlertDialogBuilder(context)
                 .setTitle(R.string.study_explain_line)
                 .setMessage(text + context.getString(R.string.study_explaining))
                 .setPositiveButton(R.string.close_label, null)
+                .setNegativeButton(R.string.study_notebook_save, (d, which) -> {
+                    if (isCurrent() && media == episode) {
+                        StudyNotebook.save(context, episode, cue, offset, translation, savedAnswer[0]);
+                    }
+                })
                 .setNeutralButton(R.string.retry_label, (d, which) -> withAi(() -> showExplanation(cue)))
                 .show();
         explanation = dialog;
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(View.GONE);
         Context app = context.getApplicationContext();
-        Disposable request = Single.fromCallable(() -> LearningAi.explain(app, cue.getWords()))
+        Disposable request = Single.fromCallable(() -> StudySettings.explain(app, episode.getId(), lines, index))
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(answer -> dialog.setMessage(text + answer), error -> {
+                .subscribe(answer -> {
+                    savedAnswer[0] = answer;
+                    dialog.setMessage(text + answer);
+                }, error -> {
                     dialog.setMessage(text + context.getString(R.string.study_explain_error));
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(View.VISIBLE);
                 });
@@ -400,6 +538,7 @@ final class StudyPanel {
     }
 
     private void cancelWork() {
+        practice.stop();
         binding.lines.removeCallbacks(clock);
         if (loading != null) {
             loading.dispose();
@@ -414,6 +553,8 @@ final class StudyPanel {
     }
 
     private void resetCues() {
+        practice.stop();
+        binding.coverage.setVisibility(View.GONE);
         stopTranslating();
         binding.lines.setAdapter(null);
         cues = null;

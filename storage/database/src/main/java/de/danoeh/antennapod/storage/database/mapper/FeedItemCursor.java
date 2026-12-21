@@ -76,6 +76,15 @@ public class FeedItemCursor extends CursorWrapper {
                 getString(indexPodcastIndexTranscriptType),
                 getString(indexPodcastIndexTranscriptUrl),
                 getString(indexSocialInteractUrl));
+        int alternatives = getColumnIndex(PodDBAdapter.KEY_TRANSCRIPT_ALTERNATIVES);
+        if (alternatives >= 0 && !isNull(alternatives)) {
+            for (String source : getString(alternatives).split("\n")) {
+                int split = source.indexOf('\t');
+                if (split > 0) {
+                    item.setTranscriptUrl(source.substring(0, split), source.substring(split + 1));
+                }
+            }
+        }
         if (!isNull(indexMediaId)) {
             item.setMedia(feedMediaCursor.getFeedMedia());
         }

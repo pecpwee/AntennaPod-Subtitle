@@ -1,6 +1,7 @@
 package de.danoeh.antennapod.localasr;
 
 import android.content.Context;
+import de.danoeh.antennapod.localasr.LocalAsrModel.Variant;
 import de.danoeh.antennapod.model.feed.FeedItem;
 import de.danoeh.antennapod.model.feed.FeedMedia;
 import org.junit.Test;
@@ -15,6 +16,7 @@ import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.io.RandomAccessFile;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertThrows;
@@ -48,15 +50,39 @@ public class LocalAsrWorkTest {
     @Test
     public void exactSizeDoesNotBypassDigestAndNoConsentNeverRedownloads() throws IOException {
         Context context = RuntimeEnvironment.getApplication();
-        File target = LocalAsrModel.file(context);
+        File target = Variant.BASE.file(context);
         try (RandomAccessFile output = new RandomAccessFile(target, "rw")) {
-            output.setLength(LocalAsrModel.SIZE);
+            output.setLength(Variant.BASE.size);
         }
-        assertTrue(LocalAsrWork.modelReady(context));
-        assertThrows(IOException.class, () -> new LocalAsrModel().prepare(context, false, () -> false,
-                percent -> { }));
+        assertTrue(LocalAsrWork.modelReady(context, Variant.BASE));
+        assertThrows(IOException.class, () -> new LocalAsrModel().prepare(context, Variant.BASE, false,
+                () -> false, () -> true, percent -> { }));
         assertFalse(target.exists());
-        assertFalse(LocalAsrWork.modelReady(context));
+        assertFalse(LocalAsrWork.modelReady(context, Variant.BASE));
+    }
+
+    @Test
+    public void modelsAreSelectedIndependentlyOfTheirCachedFiles() throws IOException {
+        Context context = RuntimeEnvironment.getApplication();
+        assertEquals(Variant.BASE, LocalAsrWork.selectedModel(context));
+        assertEquals(Variant.BASE, LocalAsrWork.modelFor(null));
+        LocalAsrWork.selectModel(context, Variant.SMALL);
+        assertEquals(Variant.BASE, LocalAsrWork.selectedModel(context));
+        for (Variant variant : Variant.values()) {
+            try (RandomAccessFile output = new RandomAccessFile(variant.file(context), "rw")) {
+                output.setLength(variant.size);
+            }
+        }
+        LocalAsrWork.selectModel(context, Variant.SMALL);
+        assertEquals(Variant.SMALL, LocalAsrWork.selectedModel(context));
+        assertEquals(Variant.SMALL, LocalAsrWork.modelFor(Variant.SMALL.fileName));
+        assertTrue(LocalAsrWork.modelReady(context, Variant.BASE));
+        LocalAsrWork.selectModel(context, Variant.BASE);
+        assertEquals(Variant.BASE, LocalAsrWork.selectedModel(context));
+        assertTrue(LocalAsrWork.modelReady(context, Variant.SMALL));
+        assertEquals(Variant.BASE.size + Variant.SMALL.size, LocalAsrWork.modelBytes(context));
+        assertTrue(LocalAsrWork.deleteModel(context));
+        assertEquals(0, LocalAsrWork.modelBytes(context));
     }
 
     @Test
@@ -67,9 +93,10 @@ public class LocalAsrWorkTest {
 
     @Test
     public void shortOrCancelledReadsAreNeverAccepted() throws IOException {
-        assertFalse(LocalAsrModel.verified(new ByteArrayInputStream(new byte[12]), null, () -> false,
+        assertFalse(LocalAsrModel.verified(Variant.BASE, new ByteArrayInputStream(new byte[12]), null, () -> false,
                 percent -> { }));
         assertThrows(InterruptedIOException.class, () ->
-                LocalAsrModel.verified(new ByteArrayInputStream(new byte[128]), null, () -> true, percent -> { }));
+                LocalAsrModel.verified(Variant.SMALL, new ByteArrayInputStream(new byte[128]), null, () -> true,
+                        percent -> { }));
     }
 }

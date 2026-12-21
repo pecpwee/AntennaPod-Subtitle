@@ -253,7 +253,10 @@ public abstract class EpisodesListFragment extends Fragment
                 })
                 .subscribeOn(Schedulers.computation())
                 .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(() -> listAdapter.endSelectMode(),
+                .subscribe(() -> {
+                    handler.finishStudySelection();
+                    listAdapter.endSelectMode();
+                },
                         error -> Log.e(TAG, Log.getStackTraceString(error)));
     }
 

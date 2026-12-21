@@ -1,6 +1,8 @@
 package de.danoeh.antennapod.storage.database;
 
 import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
 import de.danoeh.antennapod.model.download.DownloadError;
 import de.danoeh.antennapod.model.download.DownloadResult;
 import de.danoeh.antennapod.model.feed.Feed;
@@ -44,6 +46,37 @@ public class FeedDatabaseWriterTest {
         adapter.open();
         adapter.close();
         SynchronizationQueue.setInstance(new SynchronizationQueueStub());
+    }
+
+    @Test
+    public void preservesAlternateTranscriptUrls() {
+        Feed feed = createFeed();
+        FeedItem item = createItem("episode", "Episode", feed);
+        item.setTranscriptUrl("text/vtt", "https://example.org/a.vtt");
+        item.setTranscriptUrl("application/json", "https://example.org/a.json");
+        item.setTranscriptUrl("application/srt", "https://example.org/a.srt");
+        feed.getItems().add(item);
+        Feed stored = FeedDatabaseWriter.updateFeed(context, feed, false);
+        FeedItem result = DBReader.getFeedItemList(stored, FeedItemFilter.unfiltered(),
+                SortOrder.EPISODE_TITLE_A_Z, 0, 1).get(0);
+        assertEquals("https://example.org/a.json", result.getTranscriptUrl());
+        assertEquals(2, result.getTranscriptAlternatives().size());
+        assertEquals(item.getTranscriptAlternatives(), result.getTranscriptAlternatives());
+    }
+
+    @Test
+    public void upgradeAddsOptionalSourcesWithoutLosingExistingTranscript() {
+        try (SQLiteDatabase db = SQLiteDatabase.create(null)) {
+            db.execSQL("CREATE TABLE " + PodDBAdapter.TABLE_NAME_FEED_ITEMS + " ("
+                    + PodDBAdapter.KEY_PODCASTINDEX_TRANSCRIPT_URL + " TEXT)");
+            db.execSQL("INSERT INTO " + PodDBAdapter.TABLE_NAME_FEED_ITEMS + " VALUES ('https://example.org/a.vtt')");
+            DBUpgrader.upgrade(db, 3110000, 3110001);
+            try (Cursor cursor = db.rawQuery("SELECT * FROM " + PodDBAdapter.TABLE_NAME_FEED_ITEMS, null)) {
+                assertTrue(cursor.moveToFirst());
+                assertEquals("https://example.org/a.vtt", cursor.getString(0));
+                assertTrue(cursor.isNull(cursor.getColumnIndexOrThrow(PodDBAdapter.KEY_TRANSCRIPT_ALTERNATIVES)));
+            }
+        }
     }
 
     @Test

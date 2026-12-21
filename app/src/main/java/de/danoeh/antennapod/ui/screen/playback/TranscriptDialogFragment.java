@@ -2,11 +2,11 @@ package de.danoeh.antennapod.ui.screen.playback;
 
 import android.app.Dialog;
 import android.content.ClipData;
+import android.content.Context;
 import android.content.ClipboardManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.DisplayMetrics;
-import android.util.Log;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.databinding.TranscriptDialogBinding;
+import de.danoeh.antennapod.event.FeedItemEvent;
 import de.danoeh.antennapod.event.MessageEvent;
 import de.danoeh.antennapod.event.PlayerStatusEvent;
 import de.danoeh.antennapod.event.playback.PlaybackPositionEvent;
@@ -32,7 +33,9 @@ import de.danoeh.antennapod.model.feed.TranscriptSegment;
 import de.danoeh.antennapod.playback.service.PlaybackController;
 import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.storage.preferences.PlaybackPreferences;
+import de.danoeh.antennapod.ui.common.Converter;
 import de.danoeh.antennapod.ui.transcript.TranscriptUtils;
+import de.danoeh.antennapod.ui.transcript.StudySettings;
 import io.reactivex.rxjava3.core.Maybe;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.disposables.Disposable;
@@ -48,6 +51,7 @@ public class TranscriptDialogFragment extends DialogFragment
     private Disposable disposable;
     private FeedMedia media;
     private Transcript transcript;
+    private long offset;
     private TranscriptAdapter adapter = null;
     private boolean doInitialScroll = true;
     private LinearLayoutManager layoutManager;
@@ -120,11 +124,16 @@ public class TranscriptDialogFragment extends DialogFragment
         if (adapter.isMultiselectMode()) {
             adapter.toggleSelection(pos);
         } else {
-            long startTime = segment.getStartTime();
-            long endTime = segment.getEndTime();
+            long startTime = Math.max(0, segment.getStartTime() + offset);
+            long endTime = segment.getEndTime() + offset;
 
             scrollToPosition(pos);
+            long id = media.getId();
             PlaybackController.bindToMedia3Service(getActivity(), controller -> {
+                if (controller.getCurrentMediaItem() == null
+                        || !String.valueOf(id).equals(controller.getCurrentMediaItem().mediaId)) {
+                    return;
+                }
                 if (!(controller.getCurrentPosition() >= startTime
                         && controller.getCurrentPosition() <= endTime)) {
                     controller.seekTo(startTime);
@@ -160,11 +169,18 @@ public class TranscriptDialogFragment extends DialogFragment
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
+    public void onStudyMediaChanged(FeedItemEvent event) {
+        if (media != null && FeedItemEvent.indexOfItemWithId(event.items, media.getItemId()) >= 0) {
+            loadMediaInfo(false);
+        }
+    }
+
+    @Subscribe(threadMode = ThreadMode.MAIN)
     public void onEventMainThread(PlaybackPositionEvent event) {
         if (transcript == null) {
             return;
         }
-        int pos = transcript.findSegmentIndexBefore(event.getPosition());
+        int pos = transcript.findSegmentIndexBefore(event.getPosition() - offset);
         scrollToPosition(pos);
     }
 
@@ -172,37 +188,45 @@ public class TranscriptDialogFragment extends DialogFragment
         if (disposable != null) {
             disposable.dispose();
         }
-        disposable = Maybe.create(emitter -> {
-            FeedMedia media = DBReader.getFeedMedia(PlaybackPreferences.getCurrentlyPlayingFeedMediaId());
-            if (media != null) {
-                this.media = media;
-
-                transcript = TranscriptUtils.loadTranscript(this.media, forceRefresh);
-                doInitialScroll = true;
-                this.media.setTranscript(transcript);
-                emitter.onSuccess(this.media);
-            } else {
-                emitter.onComplete();
+        Context app = requireContext().getApplicationContext();
+        long id = PlaybackPreferences.getCurrentlyPlayingFeedMediaId();
+        disposable = Maybe.fromCallable(() -> {
+            FeedMedia current = DBReader.getFeedMedia(id);
+            if (current != null) {
+                current.setTranscript(TranscriptUtils.loadForStudy(app, current, forceRefresh));
             }
+            return current;
         })
-        .subscribeOn(Schedulers.computation())
+        .subscribeOn(Schedulers.io())
         .observeOn(AndroidSchedulers.mainThread())
-        .subscribe(media -> onMediaChanged((FeedMedia) media),
-                error -> Log.e(TAG, Log.getStackTraceString(error)));
+        .subscribe(this::onMediaChanged, error -> onMediaChanged(null), () -> onMediaChanged(null));
     }
 
     private void onMediaChanged(FeedMedia media) {
-        if (media == null) {
-            return;
-        }
-        this.media = media;
-
-        if (!media.hasTranscript()) {
+        if (media == null || media.getTranscript() == null) {
             dismiss();
             Toast.makeText(getContext(), R.string.no_transcript_label, Toast.LENGTH_LONG).show();
             return;
         }
 
+        if (media.getId() != PlaybackPreferences.getCurrentlyPlayingFeedMediaId()) {
+            return;
+        }
+        if (this.media != null && (this.media.getId() != media.getId() || adapter.getItemCount()
+                != media.getTranscript().getSegmentCount())) {
+            setMultiselectMode(false);
+        }
+        this.media = media;
+        transcript = media.getTranscript();
+        offset = StudySettings.offset(requireContext(), media.getId());
+        doInitialScroll = true;
+        if (TranscriptUtils.isGenerated(transcript) && !TranscriptUtils.isGeneratedComplete(transcript)) {
+            String through = Converter.getDurationStringLong((int) TranscriptUtils.generatedCoverageMs(transcript));
+            viewBinding.toolbar.setSubtitle(getString(R.string.study_partial, through));
+        } else {
+            viewBinding.toolbar.setSubtitle(TranscriptUtils.isGenerated(transcript)
+                    ? R.string.study_generated : R.string.episode_timed_captions);
+        }
         viewBinding.progLoading.setVisibility(View.GONE);
         adapter.setMedia(media);
     }

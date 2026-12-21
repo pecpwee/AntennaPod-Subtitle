@@ -29,6 +29,13 @@ public final class LocalCueAssembler {
 
     public static List<Cue> append(List<Cue> previous, List<Cue> local, long windowStartMs,
             long coreStartMs, long coreEndMs, long durationMs) {
+        List<Cue> result = new ArrayList<>(previous);
+        appendInPlace(result, local, windowStartMs, coreStartMs, coreEndMs, durationMs);
+        return result;
+    }
+
+    static void appendInPlace(List<Cue> result, List<Cue> local, long windowStartMs,
+            long coreStartMs, long coreEndMs, long durationMs) {
         if (windowStartMs < 0 || windowStartMs > coreStartMs || coreStartMs >= coreEndMs || durationMs <= coreStartMs) {
             throw new IllegalArgumentException("Invalid recognition window");
         }
@@ -51,7 +58,6 @@ public final class LocalCueAssembler {
         }
         Collections.sort(candidates, (a, b) -> a.startMs == b.startMs
                 ? Long.compare(b.endMs, a.endMs) : Long.compare(a.startMs, b.startMs));
-        List<Cue> result = new ArrayList<>(previous);
         for (Cue cue : candidates) {
             long lastEnd = result.isEmpty() ? 0 : result.get(result.size() - 1).endMs;
             if (cue.endMs <= lastEnd) {
@@ -66,7 +72,6 @@ public final class LocalCueAssembler {
                 }
             }
         }
-        return result;
     }
 
     private static String removeOverlap(List<Cue> result, Cue cue) {

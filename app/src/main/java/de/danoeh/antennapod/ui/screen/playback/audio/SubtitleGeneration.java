@@ -11,6 +11,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.actionbutton.DownloadActionButton;
 import de.danoeh.antennapod.databinding.StudyPanelBinding;
+import de.danoeh.antennapod.localasr.LocalAsrModel.Variant;
 import de.danoeh.antennapod.localasr.LocalAsrWork;
 import de.danoeh.antennapod.model.feed.FeedMedia;
 import de.danoeh.antennapod.net.download.serviceinterface.DownloadServiceInterface;
@@ -97,19 +98,24 @@ final class SubtitleGeneration {
             show(context.getString(R.string.study_unsupported), 0);
         } else if (!LocalAsrWork.canGenerate(media)) {
             showDownload();
+        } else if (info != null && !info.getState().isFinished()) {
+            int percent = info.getProgress().getInt("percent", 0);
+            if ("wifi".equals(info.getProgress().getString("stage"))) {
+                show(context.getString(R.string.study_model_waiting), R.string.cancel_label);
+                return;
+            }
+            int title = "model".equals(info.getProgress().getString("stage"))
+                    ? R.string.study_downloading_model : R.string.study_generating;
+            show(info.getState() == WorkInfo.State.RUNNING ? context.getString(title, percent)
+                    : context.getString(R.string.queued_label), R.string.cancel_label);
+        } else if (info != null && info.getState() == WorkInfo.State.FAILED
+                && (snapshot == null || !snapshot.complete)) {
+            show(context.getString(errorText(info.getOutputData().getString("error"))), R.string.retry_label);
         } else if (snapshot != null && snapshot.complete && snapshot.transcript.getSegmentCount() > 0) {
             binding.generationPanel.setVisibility(cover ? View.GONE : View.VISIBLE);
             if (!cover) {
                 show(context.getString(R.string.study_generated), 0);
             }
-        } else if (info != null && !info.getState().isFinished()) {
-            int percent = info.getProgress().getInt("percent", 0);
-            int title = "model".equals(info.getProgress().getString("stage"))
-                    ? R.string.study_downloading_model : R.string.study_generating;
-            show(info.getState() == WorkInfo.State.RUNNING ? context.getString(title, percent)
-                    : context.getString(R.string.queued_label), R.string.cancel_label);
-        } else if (info != null && info.getState() == WorkInfo.State.FAILED) {
-            show(context.getString(errorText(info.getOutputData().getString("error"))), R.string.retry_label);
         } else if (snapshot != null && snapshot.coveredMs > 0) {
             String time = Converter.getDurationStringLong((int) snapshot.coveredMs);
             show(context.getString(R.string.study_partial, time), R.string.study_resume);
@@ -131,7 +137,7 @@ final class SubtitleGeneration {
         }
     }
 
-    private static int errorText(String reason) {
+    static int errorText(String reason) {
         if ("model".equals(reason)) {
             return R.string.study_model_failed;
         } else if ("audio".equals(reason)) {
@@ -165,17 +171,20 @@ final class SubtitleGeneration {
             new DownloadActionButton(media.getItem()).onClick(context);
         } else if (action == R.string.cancel_label) {
             LocalAsrWork.cancel(context, media);
-        } else if (LocalAsrWork.modelReady(context)) {
-            LocalAsrWork.start(context, media, false);
         } else if (consent == null) {
+            Variant variant = LocalAsrWork.selectedModel(context);
+            if (LocalAsrWork.modelReady(context, variant)) {
+                LocalAsrWork.start(context, media, variant, false);
+                return;
+            }
             FeedMedia target = media;
             consent = new MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.study_download_model)
-                    .setMessage(R.string.study_model_notice)
+                    .setMessage(variant.downloadNotice(context))
                     .setNegativeButton(R.string.cancel_label, null)
                     .setPositiveButton(R.string.download_label, (dialog, which) -> {
                         if (current() && target == media) {
-                            LocalAsrWork.start(context, target, true);
+                            LocalAsrWork.start(context, target, variant, true);
                         }
                     })
                     .show();

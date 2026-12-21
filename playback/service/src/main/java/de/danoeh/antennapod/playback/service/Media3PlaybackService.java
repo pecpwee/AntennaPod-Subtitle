@@ -224,7 +224,17 @@ public class Media3PlaybackService extends MediaLibraryService {
             }
 
             @Override
+            public void pause() {
+                if (!handleStudyTransport(KeyEvent.KEYCODE_MEDIA_PAUSE)) {
+                    super.pause();
+                }
+            }
+
+            @Override
             public void seekToPreviousMediaItem() {
+                if (handleStudyTransport(KeyEvent.KEYCODE_MEDIA_PREVIOUS)) {
+                    return;
+                }
                 if (isRequestOfOtherApp()) {
                     performHardwareButtonAction(UserPreferences.getHardwarePreviousButton());
                     return;
@@ -234,7 +244,14 @@ public class Media3PlaybackService extends MediaLibraryService {
 
             @Override
             public void seekToPrevious() {
-                performHardwareButtonAction(UserPreferences.getHardwarePreviousButton());
+                if (!handleStudyTransport(KeyEvent.KEYCODE_MEDIA_PREVIOUS)) {
+                    performHardwareButtonAction(UserPreferences.getHardwarePreviousButton());
+                }
+            }
+
+            private boolean handleStudyTransport(int code) {
+                return headsetLearning != null && mediaSession != null
+                        && headsetLearning.onTransport(mediaSession.getControllerForCurrentRequest(), code, currentPlayable);
             }
 
             private void performHardwareButtonAction(int action) {
@@ -1073,17 +1090,35 @@ public class Media3PlaybackService extends MediaLibraryService {
     @Subscribe(threadMode = ThreadMode.MAIN)
     @SuppressWarnings("unused")
     public void feedItemsUpdated(FeedItemEvent event) {
-        if (currentPlayable == null || !currentPlayable.localFileAvailable()) {
+        if (currentPlayable == null) {
             return;
         }
         int index = FeedItemEvent.indexOfItemWithId(event.items, currentPlayable.getItemId());
-        if (index >= 0 && event.items.get(index).getMedia() != null
-                && !event.items.get(index).getMedia().localFileAvailable()) {
+        FeedMedia updated = index < 0 ? null : event.items.get(index).getMedia();
+        if (updated == null || updated.getId() != currentPlayable.getId()) {
+            return;
+        }
+        if (currentPlayable.localFileAvailable() && !updated.localFileAvailable()) {
             player.stop();
             player.clearMediaItems();
             currentPlayable = null;
             PlaybackPreferences.writeNoMediaPlaying();
             EventBus.getDefault().post(new PlayerStatusEvent());
+        } else {
+            updateStudyMedia(currentPlayable, updated);
+        }
+    }
+
+    static void updateStudyMedia(FeedMedia playing, FeedMedia updated) {
+        if (playing.getId() != updated.getId()) {
+            return;
+        }
+        if (updated.localFileAvailable()) {
+            playing.setLocalFileUrl(updated.getLocalFileUrl());
+            playing.setDownloaded(updated.getDownloadDate() > 0, updated.getDownloadDate());
+        }
+        if (playing.getItem() != null && updated.getItem() != null) {
+            playing.getItem().updateTranscriptFrom(updated.getItem());
         }
     }
 

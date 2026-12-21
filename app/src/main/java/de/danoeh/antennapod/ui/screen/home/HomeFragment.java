@@ -23,6 +23,8 @@ import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.storage.preferences.UserPreferences;
 import de.danoeh.antennapod.ui.echo.EchoConfig;
 import de.danoeh.antennapod.ui.screen.SearchFragment;
+import de.danoeh.antennapod.ui.screen.playback.audio.StudyFragment;
+import de.danoeh.antennapod.ui.screen.playback.audio.StudyNotebook;
 import de.danoeh.antennapod.ui.screen.home.sections.DownloadsSection;
 import de.danoeh.antennapod.ui.screen.home.sections.EchoSection;
 import de.danoeh.antennapod.ui.screen.home.sections.EpisodesSurpriseSection;
@@ -68,6 +70,9 @@ public class HomeFragment extends Fragment implements Toolbar.OnMenuItemClickLis
         }
         viewBinding.homeScrollView.setOnScrollChangeListener(new LiftOnScrollListener(viewBinding.appbar));
         ((MainActivity) requireActivity()).setupToolbarToggle(viewBinding.toolbar, displayUpArrow);
+        viewBinding.studyEntry.setOnClickListener(v ->
+                ((MainActivity) requireActivity()).loadChildFragment(new StudyFragment()));
+        viewBinding.notebook.setOnClickListener(v -> StudyNotebook.show(requireContext()));
         populateSectionList();
         updateWelcomeScreenVisibility();
 

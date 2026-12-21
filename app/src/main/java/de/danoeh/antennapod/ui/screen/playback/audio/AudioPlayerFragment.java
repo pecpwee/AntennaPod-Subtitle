@@ -39,6 +39,7 @@ import de.danoeh.antennapod.ui.screen.playback.MediaPlayerErrorDialog;
 import de.danoeh.antennapod.ui.screen.playback.PlayButton;
 import de.danoeh.antennapod.ui.screen.playback.SleepTimerDialog;
 import de.danoeh.antennapod.ui.screen.playback.TranscriptDialogFragment;
+import de.danoeh.antennapod.ui.transcript.GeneratedTranscriptStore;
 import de.danoeh.antennapod.ui.screen.playback.VariableSpeedDialog;
 import org.greenrobot.eventbus.EventBus;
 import org.greenrobot.eventbus.Subscribe;
@@ -481,6 +482,9 @@ public class AudioPlayerFragment extends Fragment implements
         toolbar.getMenu().findItem(R.id.open_feed_item).setVisible(true);
         FeedItemMenuHandler.onPrepareMenu(toolbar.getMenu(),
                 Collections.singletonList(currentMedia.getItem()));
+        if (GeneratedTranscriptStore.has(requireContext(), currentMedia)) {
+            toolbar.getMenu().findItem(R.id.transcript_item).setVisible(true);
+        }
         ((CastEnabledActivity) getActivity()).requestCastButton(toolbar.getMenu());
     }
 

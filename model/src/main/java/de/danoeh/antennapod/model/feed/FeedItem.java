@@ -7,6 +7,8 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.io.Serializable;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -46,6 +48,7 @@ public class FeedItem implements Serializable {
     private String socialInteractUrl;
     private String podcastIndexTranscriptUrl;
     private String podcastIndexTranscriptType;
+    private List<String> transcriptAlternatives;
     private transient volatile Transcript transcript;
 
     private int state;
@@ -173,8 +176,14 @@ public class FeedItem implements Serializable {
         if (other.socialInteractUrl != null) {
             socialInteractUrl = other.socialInteractUrl;
         }
+        updateTranscriptFrom(other);
+    }
+
+    public void updateTranscriptFrom(FeedItem other) {
         if (other.getTranscriptUrl() != null && (!other.getTranscriptUrl().equals(podcastIndexTranscriptUrl)
-                || !Objects.equals(other.getTranscriptType(), podcastIndexTranscriptType))) {
+                || !Objects.equals(other.getTranscriptType(), podcastIndexTranscriptType)
+                || !other.getTranscriptAlternatives().equals(getTranscriptAlternatives()))) {
+            transcriptAlternatives = new ArrayList<>(other.getTranscriptAlternatives());
             podcastIndexTranscriptUrl = other.podcastIndexTranscriptUrl;
             podcastIndexTranscriptType = other.podcastIndexTranscriptType;
             transcript = null;
@@ -463,11 +472,35 @@ public class FeedItem implements Serializable {
         }
         TranscriptType type = TranscriptType.fromMime(typeStr);
         TranscriptType previousType = TranscriptType.fromMime(podcastIndexTranscriptType);
-        if (type.priority > previousType.priority && isTranscriptUrl(url.trim())) {
-            podcastIndexTranscriptUrl = url.trim();
+        url = url.trim();
+        if (type == TranscriptType.NONE || !isTranscriptUrl(url)) {
+            return;
+        }
+        if (type.priority > previousType.priority) {
+            addAlternative(previousType, podcastIndexTranscriptUrl);
+            podcastIndexTranscriptUrl = url;
             podcastIndexTranscriptType = type.canonicalMime;
             transcript = null;
+        } else if (type != previousType || !url.equals(podcastIndexTranscriptUrl)) {
+            addAlternative(type, url);
         }
+    }
+
+    private void addAlternative(TranscriptType type, String url) {
+        if (type == TranscriptType.NONE || type == TranscriptType.TEXT || url == null) {
+            return;
+        }
+        if (transcriptAlternatives == null) {
+            transcriptAlternatives = new ArrayList<>();
+        }
+        String alternative = type.canonicalMime + "\t" + url;
+        if (!transcriptAlternatives.contains(alternative) && transcriptAlternatives.size() < 4) {
+            transcriptAlternatives.add(alternative);
+        }
+    }
+
+    public List<String> getTranscriptAlternatives() {
+        return transcriptAlternatives == null ? Collections.emptyList() : Collections.unmodifiableList(transcriptAlternatives);
     }
 
     private static boolean isTranscriptUrl(String url) {

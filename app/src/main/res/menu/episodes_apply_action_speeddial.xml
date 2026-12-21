@@ -74,4 +74,9 @@
         android:title="@string/move_to_bottom_label"
         android:visible="false" />
 
+    <item
+        android:id="@+id/study_tools_item"
+        android:icon="@drawable/ic_episode_captions"
+        android:title="@string/study_tools" />
+
 </menu>

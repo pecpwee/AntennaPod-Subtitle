@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import de.danoeh.antennapod.R;
+import de.danoeh.antennapod.ui.screen.playback.audio.StudyLibrary;
 import de.danoeh.antennapod.event.MessageEvent;
 import de.danoeh.antennapod.event.playback.PlaybackServiceEvent;
 import de.danoeh.antennapod.model.feed.Feed;
@@ -33,14 +34,26 @@ public class EpisodeMultiSelectActionHandler {
     private final Activity activity;
     private final int actionId;
     private int totalNumItems = 0;
+    private final List<FeedItem> studyItems = new ArrayList<>();
 
     public EpisodeMultiSelectActionHandler(Activity activity, int actionId) {
         this.activity = activity;
         this.actionId = actionId;
     }
 
+    public void finishStudySelection() {
+        if (!studyItems.isEmpty()) {
+            activity.runOnUiThread(() -> StudyLibrary.batch(activity, studyItems));
+        }
+    }
+
     public void handleAction(List<FeedItem> items) {
-        if (actionId == R.id.add_to_queue_item) {
+        if (actionId == R.id.study_tools_item) {
+            studyItems.addAll(items);
+            if (activity.getMainLooper().getThread() == Thread.currentThread()) {
+                finishStudySelection();
+            }
+        } else if (actionId == R.id.add_to_queue_item) {
             queueChecked(items);
         } else if (actionId == R.id.remove_from_queue_item) {
             removeFromQueueChecked(items);

@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.List;
 
 import de.danoeh.antennapod.R;
+import de.danoeh.antennapod.ui.screen.playback.audio.StudyLibrary;
 import de.danoeh.antennapod.event.MessageEvent;
 import de.danoeh.antennapod.event.playback.PlaybackServiceEvent;
 import de.danoeh.antennapod.model.feed.Feed;
@@ -59,6 +60,7 @@ public class FeedItemMenuHandler {
             return false;
         }
         boolean canSkip = false;
+        boolean canStudy = false;
         boolean canRemoveFromQueue = false;
         boolean canAddToQueue = false;
         boolean canVisitWebsite = false;
@@ -78,6 +80,7 @@ public class FeedItemMenuHandler {
             final boolean hasMedia = item.getMedia() != null;
             final boolean isDownloading = hasMedia
                     && DownloadServiceInterface.get().isDownloadingEpisode(item.getMedia().getDownloadUrl());
+            canStudy |= hasMedia && item.getMedia().getId() > 0;
             canSkip |= hasMedia && PlaybackStatus.isPlaying(item.getMedia());
             canRemoveFromQueue |= item.isTagged(FeedItem.TAG_QUEUE);
             canAddToQueue |= hasMedia && !item.isTagged(FeedItem.TAG_QUEUE);
@@ -130,6 +133,7 @@ public class FeedItemMenuHandler {
         setItemVisibility(menu, R.id.remove_item, canDelete);
         setItemVisibility(menu, R.id.download_item, canDownload);
         setItemVisibility(menu, R.id.transcript_item, canShowTranscript);
+        setItemVisibility(menu, R.id.study_tools_item, canStudy);
 
         if (selectedItems.size() == 1 && selectedItems.get(0).getFeed().getState() == Feed.STATE_NOT_SUBSCRIBED) {
             setItemVisibility(menu, R.id.mark_read_item, false);
@@ -183,7 +187,9 @@ public class FeedItemMenuHandler {
                                             @NonNull FeedItem selectedItem) {
 
         @NonNull Context context = fragment.requireContext();
-        if (menuItemId == R.id.skip_episode_item) {
+        if (menuItemId == R.id.study_tools_item && selectedItem.getMedia() != null) {
+            StudyLibrary.show(context, selectedItem.getMedia(), null, () -> { });
+        } else if (menuItemId == R.id.skip_episode_item) {
             context.sendBroadcast(MediaButtonStarter.createIntent(context, KeyEvent.KEYCODE_MEDIA_NEXT));
         } else if (menuItemId == R.id.remove_item) {
             LocalDeleteModal.showLocalFeedDeleteWarningIfNecessary(context, Arrays.asList(selectedItem),

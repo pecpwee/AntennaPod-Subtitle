@@ -460,10 +460,10 @@
     <string name="interruptions">Interruptions</string>
     <string name="playback_control">Playback control</string>
     <string name="reassign_hardware_buttons">Reassign hardware buttons</string>
-    <string name="pref_learning_category">English listening</string>
-    <string name="pref_learning_ai_title">Subtitle AI</string>
+    <string name="pref_learning_category">Translation and listening practice</string>
+    <string name="pref_learning_ai_title">AI translation and explanations</string>
     <string name="pref_learning_ai_summary">Set up Chinese translations, sentence explanations and vocabulary</string>
-    <string name="pref_learning_ai_notice">Use an OpenAI-compatible Chat Completions provider. Translation sends up to six subtitle lines at a time. Explain sends the selected line. No audio is sent. Results are cached on this device. Your provider may charge for requests.</string>
+    <string name="pref_learning_ai_notice">Use an OpenAI-compatible Chat Completions provider. Bilingual mode sends batches of visible and upcoming lines. Offline translation sends the full transcript in batches. Explanations send the selected line and optionally nearby lines. No audio is sent. Results are cached on this device. Your provider may charge for requests.</string>
     <string name="pref_learning_ai_url">HTTPS base URL</string>
     <string name="pref_learning_ai_example">Example: https://api.openai.com/v1</string>
     <string name="pref_learning_ai_model">Model ID</string>
@@ -475,10 +475,10 @@
     <string name="pref_learning_ai_invalid_key">Enter an API key for this provider.</string>
     <string name="pref_learning_ai_save">Save</string>
     <string name="pref_learning_ai_failed">Could not save securely. Re-enter your key and try again.</string>
-    <string name="pref_learning_ai_reset">Remove the saved settings, key and cached results? This also turns off headset learning mode.</string>
+    <string name="pref_learning_ai_reset">Remove the saved settings, key and cached results? This also turns off headset learning mode and automatic translation.</string>
     <string name="pref_learning_headset_title">Headset learning mode</string>
     <string name="pref_learning_headset_summary">Use a media button to pause and hear a Chinese explanation. Requires Android 9+, timed subtitles and a Chinese voice.</string>
-    <string name="pref_learning_headset_consent">The selected media key can send the current subtitle to your AI provider while playing locally, even when locked. Your system speech engine reads the explanation. In-app controls and casting stay unchanged.</string>
+    <string name="pref_learning_headset_consent">The selected media key can send the current subtitle and any enabled context to your AI provider while playing locally, even when locked. Your system speech engine reads the explanation. In-app controls and casting stay unchanged.</string>
     <string name="pref_learning_headset_trigger_title">Explain using</string>
     <string name="pref_learning_headset_trigger_previous">Previous track</string>
     <string name="pref_learning_headset_trigger_pause">Bluetooth pause (tap again to resume)</string>
@@ -523,7 +523,7 @@
     <string name="pref_favorite_keeps_episodes_sum">Keep episodes when they are marked favorite</string>
     <string name="pref_favorite_keeps_episodes_title">Keep favorite episodes</string>
     <string name="playback_pref">Playback</string>
-    <string name="playback_pref_sum">Headphone controls, Skip intervals, Queue</string>
+    <string name="playback_pref_sum">Subtitle models, Headphone controls, Skip intervals, Queue</string>
     <string name="downloads_pref">Downloads</string>
     <string name="downloads_pref_sum">Update interval, Mobile data, Automatic download, Automatic deletion</string>
     <string name="feed_refresh_title">Refresh podcasts</string>
@@ -1084,6 +1084,26 @@
 
     <string name="episode_timed_captions">Publisher-provided synced captions</string>
     <string name="episode_plain_transcript">Publisher transcript without timestamps</string>
+    <string name="study_listening">English practice</string>
+    <string name="study_home_hint">Subtitles, translation and sentence practice</string>
+    <string name="study_episode">Learn English with this episode</string>
+    <string name="study_today">Listen and learn</string>
+    <string name="study_continue">Continue listening</string>
+    <string name="study_start">Start listening</string>
+    <string name="study_progress">%1$s  /  %2$s</string>
+    <string name="study_more_audio">Practice with another episode</string>
+    <string name="study_first_title">Learn with your favorite podcasts</string>
+    <string name="study_first_hint">Choose an English episode. Generate subtitles on your device, see Chinese translations and replay sentences.</string>
+    <string name="study_episode_status">%1$s · %2$s</string>
+    <string name="study_no_captions">Needs subtitles</string>
+    <string name="study_timed">Synced subtitles</string>
+    <string name="study_translate">Translate</string>
+    <string name="study_open_bilingual">Listen with translation</string>
+    <string name="study_see_tasks">View tasks</string>
+    <string name="study_tasks_active">Tasks in progress (%1$d)</string>
+    <string name="study_download_wait">Pending download</string>
+    <string name="study_save_short">Save</string>
+    <string name="study_practice_short">Practice</string>
     <string name="study_bilingual">Bilingual</string>
     <string name="study_explain">Explain</string>
     <string name="study_show_cover">Show cover</string>
@@ -1099,7 +1119,18 @@
     <string name="study_download_episode">Download episode for subtitles</string>
     <string name="study_downloading_episode">Downloading episode · %1$d%%</string>
     <string name="study_download_model">Download English speech model?</string>
-    <string name="study_model_notice">Download Whisper base.en once (about 60 MB) over your current network. Mobile data charges may apply. This episode is transcribed on your device without uploading audio. Long episodes can take time and use battery.</string>
+    <string name="study_model_notice">Download %1$s once (about %2$d MB) using your network preferences. Mobile data charges may apply if allowed. Subtitles are generated on your device without uploading audio. Long episodes can take time and use battery.</string>
+    <string name="study_model_category">English subtitle models</string>
+    <string name="study_model_help">Audio stays on your device. Switching models affects new tasks only. To update existing subtitles, choose Regenerate subtitles in Subtitle tools.</string>
+    <string name="study_model_base">Whisper Base.en</string>
+    <string name="study_model_small">Whisper Small.en</string>
+    <string name="study_model_base_detail">%1$d MB · Default · Faster</string>
+    <string name="study_model_small_detail">%1$d MB · Higher accuracy · Slower</string>
+    <string name="study_model_selected">Selected · %1$s</string>
+    <string name="study_model_use">Select</string>
+    <string name="study_model_ready">Downloaded</string>
+    <string name="study_model_pending">Waiting to download</string>
+    <string name="study_model_missing">Not downloaded</string>
     <string name="study_downloading_model">Downloading model · %1$d%%</string>
     <string name="study_generating">AI subtitles · %1$d%%</string>
     <string name="study_generated">AI subtitles · On device</string>
@@ -1107,6 +1138,7 @@
     <string name="study_partial">AI subtitles through %1$s</string>
     <string name="study_resume">Resume</string>
     <string name="study_generate_failed">Could not generate subtitles.</string>
+    <string name="study_model_waiting">Waiting for an unmetered connection</string>
     <string name="study_model_failed">Model download or verification failed.</string>
     <string name="study_audio_failed">Check the episode file or download it again.</string>
     <string name="study_storage_failed">Check free storage space.</string>
@@ -1129,4 +1161,147 @@
     <string name="wearos_delete_from_watch" tools:ignore="UnusedResources">Delete from watch</string>
     <string name="wearos_on_watch" tools:ignore="UnusedResources">On watch</string>
     <string name="episode_transcript_badge_generated">On-device generated subtitles available</string>
+    <string name="study_practice">Sentence practice</string>
+    <string name="study_practice_replay">Replay sentence</string>
+    <string name="study_practice_previous">Previous sentence</string>
+    <string name="study_practice_next">Next sentence</string>
+    <string name="study_practice_repeat">Times to play</string>
+    <string name="study_practice_once">Once</string>
+    <string name="study_practice_twice">2 times</string>
+    <string name="study_practice_three">3 times</string>
+    <string name="study_practice_five">5 times</string>
+    <string name="study_practice_forever">Until stopped</string>
+    <string-array name="study_practice_repeat_options">
+        <item>@string/study_practice_once</item>
+        <item>@string/study_practice_twice</item>
+        <item>@string/study_practice_three</item>
+        <item>@string/study_practice_five</item>
+        <item>@string/study_practice_forever</item>
+    </string-array>
+    <string name="study_practice_gap">Pause before playback continues</string>
+    <string name="study_practice_no_gap">No pause</string>
+    <string name="study_practice_one_second">1 second</string>
+    <string name="study_practice_two_seconds">2 seconds</string>
+    <string name="study_practice_three_seconds">3 seconds</string>
+    <string-array name="study_practice_gap_options">
+        <item>@string/study_practice_no_gap</item>
+        <item>@string/study_practice_one_second</item>
+        <item>@string/study_practice_two_seconds</item>
+        <item>@string/study_practice_three_seconds</item>
+    </string-array>
+    <string name="study_practice_pause">Pause after the final play</string>
+    <string name="study_practice_slow">Practice at 0.8× or slower</string>
+    <string name="study_practice_start">Start practice</string>
+    <string name="study_practice_stop">End practice</string>
+    <string name="study_practice_unavailable">Sentence practice needs local, seekable playback and a subtitle at this position.</string>
+    <string name="study_notebook">Study notebook</string>
+    <string name="study_notebook_save">Save sentence</string>
+    <string name="study_notebook_all">All podcasts</string>
+    <string name="study_notebook_empty">Save a sentence from the subtitle panel to review it here.</string>
+    <string name="study_notebook_translation">Chinese translation</string>
+    <string name="study_notebook_explanation">Explanation</string>
+    <string name="study_notebook_vocabulary">Words and phrases</string>
+    <string name="study_notebook_source">%1$s · %2$s · %3$s</string>
+    <string name="study_notebook_preview">%1$s\n%2$s · %3$s</string>
+    <string name="study_notebook_excerpt">%1$s…</string>
+    <string name="study_notebook_export">Export</string>
+    <string name="study_notebook_review">Review</string>
+    <string name="study_notebook_card">Review %1$d of %2$d</string>
+    <string name="study_notebook_reveal">Show answer</string>
+    <string name="study_notebook_no_answer">This sentence has no saved translation or notes.</string>
+    <string name="study_notebook_next">Next card</string>
+    <string name="study_notebook_finish">Finish</string>
+    <string name="study_notebook_listen">Play from sentence</string>
+    <string name="study_notebook_manage">Manage saved sentence</string>
+    <string name="study_notebook_edit">Edit study notes</string>
+    <string name="study_notebook_delete">Delete this saved sentence and its notes?</string>
+    <string name="study_notebook_saved">Sentence saved to the notebook.</string>
+    <string name="study_notebook_audio_unavailable">This episode is no longer available in your library.</string>
+    <string name="study_notebook_error">Could not access the study notebook.</string>
+    <string name="study_notebook_exported">Study notebook exported.</string>
+    <string name="study_notebook_export_error">Could not export the study notebook.</string>
+    <string name="study_notebook_export_markdown">Markdown (.md)</string>
+    <string name="study_notebook_export_csv">CSV (.csv)</string>
+    <string name="study_notebook_export_anki">Anki import (.tsv)</string>
+    <string-array name="study_notebook_export_formats">
+        <item>@string/study_notebook_export_markdown</item>
+        <item>@string/study_notebook_export_csv</item>
+        <item>@string/study_notebook_export_anki</item>
+    </string-array>
+    <string name="study_notebook_column_podcast">Podcast</string>
+    <string name="study_notebook_column_episode">Episode</string>
+    <string name="study_notebook_column_time">Timestamp</string>
+    <string name="study_notebook_column_sentence">Sentence</string>
+    <string-array name="study_notebook_csv_columns">
+        <item>@string/study_notebook_column_podcast</item>
+        <item>@string/study_notebook_column_episode</item>
+        <item>@string/study_notebook_column_time</item>
+        <item>@string/study_notebook_column_sentence</item>
+        <item>@string/study_notebook_translation</item>
+        <item>@string/study_notebook_explanation</item>
+        <item>@string/study_notebook_vocabulary</item>
+    </string-array>
+    <string name="study_tools">Subtitle tools</string>
+    <string name="study_not_ready">Subtitles have not reached this position yet.</string>
+    <string name="study_coverage">Available through %1$s</string>
+    <string name="study_offline_ready">Offline translation ready</string>
+    <string name="study_source">Subtitle source · %1$s</string>
+    <string-array name="study_sources">
+        <item>Automatic (prefer publisher)</item>
+        <item>Publisher</item>
+        <item>On-device subtitles</item>
+    </string-array>
+    <string name="study_select_source">Choose subtitle source</string>
+    <string name="study_offset">Subtitle delay · %1$d ms</string>
+    <string name="study_offset_title">Subtitle delay</string>
+    <string name="study_offset_help">Enter milliseconds from −600000 to 600000. Positive values show subtitles later. This also adjusts sentence playback and headset explanations.</string>
+    <string name="study_regenerate">Regenerate subtitles</string>
+    <string name="study_prepare_translation">Prepare offline translation</string>
+    <string name="study_delete_track">Delete learning files</string>
+    <string name="study_storage">Subtitle tasks and storage</string>
+    <string name="study_batch">Episodes available for generation · %1$d\nEpisodes with subtitles for translation · %2$d</string>
+    <string name="study_batch_confirm">Use on-device English subtitles for %1$d episode(s)? This will download %2$d audio file(s) using your episode download settings. Generation starts if the download finishes within seven days. Completed subtitles are kept until the replacement is ready.</string>
+    <string name="study_delete_confirm">Cancel tasks and delete generated subtitles and offline translations for this episode? Your notebook and publisher subtitles will be kept.</string>
+    <string name="study_manage_failed">Could not complete this action. Check available storage and running tasks.</string>
+    <string name="study_tracks_size">Generated subtitles · %1$s\nWithout local audio · %2$d</string>
+    <string name="study_model_size">Delete downloaded speech models · %1$s</string>
+    <string name="study_translation_size">Delete offline translations · %1$s</string>
+    <string name="study_clear_unused">Delete generated subtitles and offline translations without local audio, including files you chose to keep?</string>
+    <string name="study_clear_translations">Stop whole-episode translation tasks and delete all offline translations? Your notebook will be kept.</string>
+    <string name="study_clear_model">Delete the downloaded speech models and turn off automatic generation? Cancel pending downloads and generation tasks first to avoid downloading models again.</string>
+    <string name="study_manage_track">Delete learning files · %1$s</string>
+    <string name="study_queue_task">%1$s\n%2$s · %3$s</string>
+    <string name="study_queue_failed">Failed · Tap for retry options</string>
+    <string name="study_queue_waiting">Waiting · Tap to cancel</string>
+    <string name="study_queue_running">%1$d%% · Tap to cancel</string>
+    <string name="study_pending_download">Cancel automatic generation after this download</string>
+    <string name="study_pending_cancelled">Generation cancelled. The audio download will continue.</string>
+    <string name="study_network_failed">Check your internet connection and provider.</string>
+    <string name="study_cancel_task">Cancel this task? Saved progress will be kept.</string>
+    <string name="study_auto_generate">Generate subtitles after download</string>
+    <string name="study_auto_generate_summary">For new audio downloads without usable publisher subtitles</string>
+    <string name="study_auto_generate_notice">Use %1$s to transcribe new audio downloads on this device when publisher subtitles are unavailable? The model will be downloaded if needed (about %2$d MB). This uses battery and storage. Turning this off only affects future tasks.</string>
+    <string name="study_auto_translate">Automatically translate whole episodes</string>
+    <string name="study_auto_translate_notice">Send all subtitle lines to your AI provider after downloads or generation, even in the background? You may be charged for every episode. Turning this off only affects future tasks. You can cancel queued tasks under Subtitle tasks and storage.</string>
+    <string name="study_background_category">Background tasks and storage</string>
+    <string name="study_wifi">Limit network use</string>
+    <string name="study_wifi_summary">Use Wi-Fi for whole-episode translations and unmetered data for model downloads</string>
+    <string name="study_charging">Require charging for new background tasks</string>
+    <string name="study_keep">Keep learning files when deleting audio</string>
+    <string name="study_keep_summary">Generated subtitles require matching audio. Removing the episode always removes its learning files. Notebook entries are kept separately.</string>
+    <string name="study_context">Include nearby lines in explanations</string>
+    <string name="study_context_summary">Also send up to two preceding lines and one following line to your AI provider, including when using headset controls.</string>
+    <string name="study_notebook_add_word">Add to words and phrases</string>
+    <string name="study_notebook_vocabulary_hint">Select text in the sentence to add a word or phrase.</string>
+    <string name="study_translation_estimating">Checking subtitles and estimating translation requests…</string>
+    <string name="study_translation_unavailable">Could not prepare offline translation. Check your subtitles and AI settings.</string>
+    <string name="study_translation_need_subtitles">Complete timed subtitles are required. Generate English subtitles first if the publisher does not provide them.</string>
+    <string name="study_translation_already_saved">Offline translations are already available for the selected episodes.</string>
+    <string name="study_translation_request_estimate">Estimated %2$d AI requests for %1$d episode(s). Retries can add requests. %3$d episode(s) lack usable timed subtitles and %4$d unsupported lines will be skipped. Subtitle text is sent to your provider. Saved translations play offline.</string>
+    <string name="study_translation_cost_per_request">Optional price per request</string>
+    <string name="study_translation_cost_estimate">Estimated cost %1$s in the currency you entered. Your provider determines the actual charges.</string>
+    <string name="study_translation_invalid_cost">Enter a nonnegative amount with up to six decimal places.</string>
+    <string name="study_translation_download">Save offline translations</string>
+    <string name="study_practice_last">Repeat through sentence</string>
+    <string name="study_practice_current">Current sentence only</string>
 </resources>

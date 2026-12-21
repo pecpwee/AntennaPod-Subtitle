@@ -109,6 +109,19 @@ public class LearningAiTest {
     }
 
     @Test
+    public void contextualExplanationKeepsTargetAndSurroundingLinesSeparate() throws Exception {
+        Request request = SubtitleCompletion.buildRequest(ENDPOINT, "teacher", KEY, true, List.of("That's wild."),
+                List.of("He crossed the ocean.", "In a canoe."), List.of("It took three months."));
+        Buffer output = new Buffer();
+        request.body().writeTo(output);
+        JSONObject message = new JSONObject(output.readUtf8()).getJSONArray("messages").getJSONObject(1);
+        JSONObject prompt = new JSONObject(message.getString("content"));
+        assertEquals("That's wild.", prompt.getString("text"));
+        assertEquals("In a canoe.", prompt.getJSONArray("before").getString(1));
+        assertEquals("It took three months.", prompt.getJSONArray("after").getString(0));
+    }
+
+    @Test
     public void partialMalformedAndDuplicateTranslationsAreNeverPairedWithTheWrongSource() throws Exception {
         String valid = "{\"id\":0,\"text\":\"一\"}";
         for (String second : List.of(valid, "{\"id\":2,\"text\":\"x\"}", "{\"id\":1,\"text\":null}",
@@ -198,6 +211,50 @@ public class LearningAiTest {
                     return List.of("late translation");
                 }));
         assertNull(LearningAiCache.read(context, LearningAiCache.digest(settings.revision, false, "cue")));
+    }
+
+    @Test
+    public void savedEpisodeTranslationsAreScopedAndSurviveClearingTheRequestCache() throws Exception {
+        LearningAiSettings settings = fakeRoute("offline");
+        long episode = 42;
+        String version = LearningAi.offlineVersion(context, episode);
+        assertFalse(LearningAi.contextEnabled(context));
+        assertFalse(LearningAi.hasOffline(context, episode));
+        List<String> voices = List.of("cheering", "nausea");
+        List<String> words = List.of("That's sick.", "That's sick.");
+        AtomicInteger requests = new AtomicInteger();
+        LearningAi.Completion provider = (route, explain, lines) -> {
+            requests.incrementAndGet();
+            assertEquals(words, lines);
+            return List.of("太酷了。", "真恶心。");
+        };
+        assertEquals(List.of("太酷了。", "真恶心。"), LearningAi.translateEpisode(context, episode, voices,
+                words, settings.revision, version, () -> true, provider));
+        LearningAi.markOfflineReady(context, episode, "source", settings.revision, version);
+        LearningAiCache.clear(context);
+        assertTrue(LearningAi.offlineReady(context, episode, "source"));
+        assertFalse(LearningAi.offlineReady(context, episode, "other"));
+        assertTrue(LearningAi.hasOffline(context, episode));
+        assertFalse(LearningAi.hasOffline(context, 43));
+        assertEquals(List.of("太酷了。", "真恶心。"), LearningAi.translateEpisode(context, episode,
+                voices, words, null, null, () -> true, provider));
+        assertEquals(1, requests.get());
+        LearningAi.deleteOffline(context, episode);
+        assertFalse(LearningAi.hasOffline(context, episode));
+        assertFalse(LearningAi.offlineReady(context, episode, "source"));
+        assertThrows(InterruptedIOException.class,
+                () -> LearningAi.markOfflineReady(context, episode, "source", settings.revision, version));
+    }
+
+    @Test
+    public void resetDisablesAutomaticTranslationAndRejectsAnAlreadyQueuedJob() throws Exception {
+        LearningAiSettings settings = fakeRoute("offline");
+        LearningAiSettings.studyPreferences(context).edit().putBoolean("prefStudyAutoTranslate", true).apply();
+        String version = LearningAi.offlineVersion(context, 1);
+        settings.reset(context);
+        assertFalse(LearningAiSettings.studyPreferences(context).getBoolean("prefStudyAutoTranslate", true));
+        assertThrows(InterruptedIOException.class,
+                () -> LearningAi.markOfflineReady(context, 1, "source", settings.revision, version));
     }
 
     private LearningAiSettings fakeRoute(String revision) {

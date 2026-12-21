@@ -13,6 +13,7 @@ import androidx.documentfile.provider.DocumentFile;
 
 import com.google.common.util.concurrent.Futures;
 import de.danoeh.antennapod.event.DownloadLogEvent;
+import de.danoeh.antennapod.event.StudyMediaEvent;
 
 import de.danoeh.antennapod.model.feed.FeedItemFilter;
 import de.danoeh.antennapod.net.download.serviceinterface.AutoDownloadManager;
@@ -107,6 +108,7 @@ public class DBWriter {
                 return;
             }
             deleteFeedMediaSynchronous(context, media);
+            EventBus.getDefault().post(new StudyMediaEvent(media, StudyMediaEvent.Action.FILE_REMOVED));
             EventBus.getDefault().post(new FeedItemEvent(media.getItem() != null
                     ? Collections.singletonList(media.getItem()) : Collections.emptyList(), false));
             if (UserPreferences.shouldDeleteRemoveFromQueue()) {
@@ -232,6 +234,7 @@ public class DBWriter {
                         deleted.add(item);
                     }
                 }
+                EventBus.getDefault().post(new StudyMediaEvent(item.getMedia(), StudyMediaEvent.Action.EPISODE_REMOVED));
             }
         }
 

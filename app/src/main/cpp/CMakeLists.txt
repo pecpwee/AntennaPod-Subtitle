@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(podcast_whisper VERSION 1.8.3 LANGUAGES C CXX)
 
+if(ANDROID AND NOT ANDROID_ABI MATCHES "^(arm64-v8a|x86_64)$")
+    return()
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "")
