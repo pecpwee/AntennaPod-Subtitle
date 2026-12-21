@@ -12,6 +12,9 @@ Only ever edit the English strings file at `ui/i18n/src/main/res/values/strings.
 Never reference the full package name of classes directly in the code, use imports.
 
 # Running and Testing
+When packaging an Android APK for delivery, build only ARM64 (`arm64-v8a`) unless the user explicitly requests other ABIs.
+For a Release APK, use `./gradlew :app:assemblePlayRelease "-Pandroid.injected.build.abi=arm64-v8a" "-Pandroid.injected.testOnly=false"`. Verify that the APK contains only `lib/arm64-v8a/` under `lib/` and use `aapt2 dump xmltree --file AndroidManifest.xml <apk>` to confirm that the packaged manifest does not set `android:testOnly` to true.
+Copy the verified APK from `app/build/intermediates/apk/play/release/app-play-release.apk` to `app/build/outputs/apk/arm64/app-play-release-arm64.apk` for delivery.
 After you are sure that the code is correct, ensure that there are no compilation errors (warnings are okay).
 To compile the code, use `./gradlew :app:assembleDebug`.
 You are already in the main directory of the project so there is no need to `cd` into the main folder.
